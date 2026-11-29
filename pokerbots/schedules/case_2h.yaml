@@ -1,0 +1,27 @@
+# CQG PokerBots: single 2-hour case (1h45 of play). See two_day.yaml for field docs.
+name: CQG PokerBots
+defaults:
+  small_blind: 50
+  big_blind: 100
+  starting_stack: 10000
+  max_rebuys: 10
+  time_limit: 1.0
+  min_hand_seconds: 0.3
+  reseat_hands: 50
+  reseat_seconds: 180
+
+phases:
+  - key: setup
+    label: Bot submission
+    type: setup
+
+  - key: play
+    label: "No-Limit Hold'em"
+    type: play
+    minutes: 105
+    variants: [nlhe]
+    updates: 1
+
+  - key: done
+    label: Case complete
+    type: done

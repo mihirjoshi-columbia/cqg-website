@@ -1,0 +1,26 @@
+[Unit]
+Description=CQG PokerBots engine and web server
+After=network-online.target docker.service
+Requires=docker.service
+
+[Service]
+User=pokerbots
+Group=pokerbots
+EnvironmentFile=/etc/pokerbots.env
+Environment=HOME=/var/lib/pokerbots
+WorkingDirectory=/opt/pokerbots
+# Kill bot containers left over from a previous run before starting.
+ExecStartPre=/bin/sh -c 'docker ps -q --filter "name=^pb-" | xargs -r docker kill >/dev/null 2>&1 || true'
+ExecStart=/opt/pokerbots/.venv/bin/uvicorn server.app:app --host 127.0.0.1 --port 8000 \
+    --proxy-headers --forwarded-allow-ips 127.0.0.1 --ws-max-size 65536 --no-server-header
+Restart=always
+RestartSec=2
+LimitNOFILE=65536
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/pokerbots
+
+[Install]
+WantedBy=multi-user.target

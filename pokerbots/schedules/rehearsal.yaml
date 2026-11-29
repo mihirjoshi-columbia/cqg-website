@@ -1,0 +1,26 @@
+# Same shape as two_day.yaml with every timer cut to a couple of minutes,
+# for a full dress rehearsal on the server.
+name: CQG PokerBots (rehearsal)
+defaults:
+  small_blind: 50
+  big_blind: 100
+  starting_stack: 10000
+  max_rebuys: 10
+  time_limit: 1.0
+  min_hand_seconds: 0.3
+  reseat_hands: 50
+  reseat_seconds: 60
+
+phases:
+  - {key: setup, label: Bot submission, type: setup}
+  - {key: d1_play, label: "Day 1: No-Limit Hold'em", type: play, minutes: 3, variants: [nlhe], updates: 1}
+  - {key: d1_break, label: Day 1 complete, type: break}
+  - {key: d2_adjust, label: "Day 2: adjust", type: adjust, minutes: 1, auto_next: true}
+  - {key: d2_play, label: "Day 2: Dealer's Choice", type: play, minutes: 3,
+     variants: [nlhe, plo, red_river, short_deck, crazy_pineapple], updates: 0}
+  - {key: f_adjust, label: "Final hour: adjust", type: adjust, minutes: 1, auto_next: true}
+  - {key: f_play, label: "Final hour: Dealer's Choice", type: play, minutes: 2,
+     variants: [nlhe, plo, red_river, short_deck, crazy_pineapple], updates: 0, auto_next: true}
+  - {key: f_table, label: Final Table, type: final_table, minutes: 3, seats: 6, variants: [nlhe],
+     action_delay: 0.5, hand_delay: 1.0, show_hole_cards: true}
+  - {key: done, label: Event complete, type: done}

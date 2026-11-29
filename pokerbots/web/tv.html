@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PokerBots Live</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;600&display=swap">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="icon" href="/static/favicon.svg">
+</head>
+<body class="tv">
+  <div class="tv-wrap">
+    <header class="tv-head">
+      <div class="brand"><span class="chip"></span><span id="event">CQG PokerBots</span></div>
+      <div class="phase"><div class="label" id="phase-label">Connecting…</div><div class="status" id="phase-status"></div></div>
+      <div class="clock" id="clock"></div>
+    </header>
+    <main class="tv-main">
+      <section class="tv-panel"><h2 id="lb-title">Leaderboard</h2><table class="lb" id="lb"></table></section>
+      <section class="tv-panel" id="right"></section>
+    </main>
+    <footer class="tv-foot"><span id="foot-left"></span><span id="foot-right"></span></footer>
+  </div>
+  <script type="module" src="/static/tv.js"></script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+# CQG PokerBots: two-day event.
+#
+# Phase types
+#   setup        no play; uploads unlimited
+#   adjust       no play; timed; uploads unlimited
+#   play         bots play cash tables; `updates` = uploads allowed while playing
+#   final_table  the top `seats` teams by cumulative P&L at one table, no rebuys
+#   break        no play, no uploads (overnight, lunch)
+#   done         event over
+#
+# `auto_next: true` starts the next phase automatically when the timer ends.
+# Otherwise the admin presses Start.
+
+name: CQG PokerBots
+defaults:
+  small_blind: 50
+  big_blind: 100
+  starting_stack: 10000
+  max_rebuys: 10
+  time_limit: 1.0          # seconds per decision
+  min_hand_seconds: 0.3    # pace floor per table so hand logs stay readable
+  reseat_hands: 50         # reshuffle all tables every 50 hands...
+  reseat_seconds: 180      # ...or 3 minutes, whichever comes first
+
+phases:
+  - key: setup
+    label: Bot submission
+    type: setup
+
+  - key: d1_play
+    label: "Day 1: No-Limit Hold'em"
+    type: play
+    minutes: 105
+    variants: [nlhe]
+    updates: 1
+
+  - key: d1_break
+    label: Day 1 complete
+    type: break
+
+  - key: d2_adjust
+    label: "Day 2: adjust your bot for dealer's choice"
+    type: adjust
+    minutes: 30
+    auto_next: true
+
+  - key: d2_play
+    label: "Day 2: Dealer's Choice"
+    type: play
+    minutes: 105
+    variants: [nlhe, plo, red_river, short_deck, crazy_pineapple]
+    updates: 0
+
+  - key: f_adjust
+    label: "Final hour: last adjustments"
+    type: adjust
+    minutes: 10
+    auto_next: true
+
+  - key: f_play
+    label: "Final hour: Dealer's Choice"
+    type: play
+    minutes: 20
+    variants: [nlhe, plo, red_river, short_deck, crazy_pineapple]
+    updates: 0
+    auto_next: true
+
+  - key: f_table
+    label: Final Table
+    type: final_table
+    minutes: 30
+    seats: 6
+    variants: [nlhe]
+    action_delay: 1.5      # slow enough for the room to follow
+    hand_delay: 3.0
+    show_hole_cards: true
+
+  - key: done
+    label: Event complete
+    type: done
