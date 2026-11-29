@@ -110,6 +110,36 @@ export interface CttApplication {
     details_complete: boolean;
 }
 
+// Contact and payout details of an accepted competitor (migration 0024).
+export interface CttPayoutInfo {
+    application_id: string;
+    legal_name: string;
+    phone: string;
+    address_line1: string;
+    address_line2: string | null;
+    city: string;
+    state_region: string | null;
+    postal_code: string | null;
+    country: string;
+    zelle: string | null;
+    venmo: string | null;
+    created_at: string;
+    updated_at: string;
+}
+
+export type CttReceiptCategory = "travel" | "lodging";
+
+export interface CttReceipt {
+    id: string;
+    application_id: string;
+    category: CttReceiptCategory;
+    amount_cents: number;
+    note: string | null;
+    file_path: string;
+    file_name: string;
+    uploaded_at: string;
+}
+
 type PromoKeys = "promote_on_home" | "promo_banner_text" | "promo_button_label" | "promo_color" | "promo_audience" | "eligibility";
 export type PromoColor = "pink" | "lime" | "sky";
 export type EventEligibility = "all" | "undergraduate" | "graduate";
@@ -286,6 +316,18 @@ export interface Database {
                     | "details_complete"
                 > & { travel_housing_needed?: boolean | null; details_complete?: boolean };
                 Update: Partial<CttApplication>;
+                Relationships: [];
+            };
+            ctt_payout_info: {
+                Row: CttPayoutInfo;
+                Insert: Omit<CttPayoutInfo, "created_at">;
+                Update: Partial<CttPayoutInfo>;
+                Relationships: [];
+            };
+            ctt_receipts: {
+                Row: CttReceipt;
+                Insert: Omit<CttReceipt, "id" | "uploaded_at">;
+                Update: Partial<CttReceipt>;
                 Relationships: [];
             };
             cqg_events: {

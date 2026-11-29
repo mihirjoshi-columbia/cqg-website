@@ -28,6 +28,12 @@ export default function PrivacyPolicyPage() {
                                 record tied to your account. If you attend an event we track, admins record whether
                                 you attended.
                             </p>
+                            <p className="mt-3">
+                                If you&apos;re accepted to compete in CTT, we also collect your legal name, phone
+                                number, mailing address and, if you choose to give them, your Zelle or Venmo
+                                details, so we can send prize money and reimbursements. Competitors who asked for
+                                travel help can upload travel and lodging receipts with their amounts.
+                            </p>
                         </div>
 
                         <div>
@@ -47,7 +53,8 @@ export default function PrivacyPolicyPage() {
                                 Your information is retained for as long as your account is active. You can request
                                 deletion of your account and associated data at any time from your account
                                 settings, or by emailing us; administrators can also delete accounts on request.
-                                Deleting an account removes your profile, resume, and application history.
+                                Deleting an account removes your profile, resume, application history, and any payout
+                                details and receipts.
                             </p>
                         </div>
 

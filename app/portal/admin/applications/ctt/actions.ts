@@ -78,3 +78,19 @@ export async function getApplicantResumeUrlAction(
     if (error || !data) return { error: "Could not generate a link." };
     return { url: data.signedUrl };
 }
+
+export async function getCttReceiptUrlAction(receiptId: string): Promise<{ url?: string; error?: string }> {
+    const { admin } = await requireAdmin();
+
+    const { data: receipt } = await admin
+        .from("ctt_receipts")
+        .select("file_path")
+        .eq("id", receiptId)
+        .maybeSingle()
+        .overrideTypes<{ file_path: string }, { merge: false }>();
+    if (!receipt) return { error: "That receipt no longer exists." };
+
+    const { data, error } = await admin.storage.from("receipts").createSignedUrl(receipt.file_path, 60);
+    if (error || !data) return { error: "Could not generate a link." };
+    return { url: data.signedUrl };
+}

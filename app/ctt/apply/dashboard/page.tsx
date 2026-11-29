@@ -5,6 +5,8 @@ import ProfileForm from "./ProfileForm";
 import ResumeUpload from "./ResumeUpload";
 import ApplicationCard from "./ApplicationCard";
 import DangerZone from "./DangerZone";
+import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
+import { loadCttPayout } from "@/lib/ctt-payout";
 import type { CttProfile } from "@/lib/supabase/types";
 
 export const metadata = { title: "Dashboard — CTT" };
@@ -34,6 +36,27 @@ export default async function DashboardPage() {
         redirect("/ctt/apply/complete-profile");
     }
 
+    // Accepted competitors give their payout details before they see the rest.
+    const payout = await loadCttPayout(supabase, user.id);
+    if (payout && !payout.info) {
+        return (
+            <div className="portal-shell">
+                <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+                    <div>
+                        <span className="eyebrow text-pink-deep mb-2 block">CTT</span>
+                        <h1 className="font-display font-extrabold text-2xl text-navy">
+                            Welcome, {profile.name.split(" ")[0]}
+                        </h1>
+                    </div>
+                    <form action={logoutAction}>
+                        <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
+                    </form>
+                </div>
+                <CttPayoutGate accent="pink" />
+            </div>
+        );
+    }
+
     return (
         <div className="portal-shell">
             <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
@@ -49,6 +72,8 @@ export default async function DashboardPage() {
             </div>
 
             <div className="flex flex-col gap-10" style={{ maxWidth: 560 }}>
+                {payout && <CttPayoutSection payout={payout} accent="pink" />}
+
                 <section>
                     <h2 className="eyebrow mb-3 block">Your profile</h2>
                     <div className="event-card">

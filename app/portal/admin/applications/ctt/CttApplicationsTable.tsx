@@ -3,6 +3,7 @@
 import { SheetHeader, SheetToolbar, useSheet, type ColumnDef } from "@/components/admin/sheet";
 import DecisionButtons from "./DecisionButtons";
 import ViewResumeButton from "./ViewResumeButton";
+import ReceiptLinks, { type ReceiptSummary } from "./ReceiptLinks";
 import type { CttApplicationStatus } from "@/lib/supabase/types";
 
 export interface CttRow {
@@ -26,6 +27,8 @@ export interface CttRow {
     status: CttApplicationStatus;
     detailsComplete: boolean;
     offerExpiresAt: string | null;
+    payoutInfo: "Filled in" | "Missing" | "—";
+    receipts: ReceiptSummary[];
 }
 
 const STATUS_TAG: Record<string, string> = {
@@ -41,6 +44,8 @@ const STATUS_TAG: Record<string, string> = {
 
 // Sorting by Status groups live offers first, then their outcomes, then everyone still waiting or turned down.
 const STATUS_ORDER = ["offered", "accepted", "approved", "declined", "expired", "waitlisted", "pending", "rejected"];
+
+const receiptTotal = (r: CttRow) => r.receipts.reduce((sum, receipt) => sum + receipt.amount_cents, 0);
 
 const typeLabel = (r: CttRow) => (r.applicantType === "cqg_member" ? "CQG member" : "External");
 // "Spring 2028" -> "2028-0", "Fall 2028" -> "2028-1": by year, then Spring before Fall.
@@ -64,6 +69,9 @@ const COLUMNS: ColumnDef<CttRow>[] = [
     { key: "cycle", label: "Cycle", value: (r) => r.cycle, noSort: true },
     { key: "resume", label: "Resume", value: (r) => (r.hasResume ? "Yes" : "No"), noSort: true },
     { key: "status", label: "Status", value: (r) => r.status, filter: "values", order: STATUS_ORDER },
+    { key: "payout", label: "Payout Info", value: (r) => r.payoutInfo, filter: "values" },
+    // Sorts by the total in cents.
+    { key: "receipts", label: "Receipts", value: (r) => String(receiptTotal(r)) },
 ];
 
 export default function CttApplicationsTable({ rows }: { rows: CttRow[] }) {
@@ -71,6 +79,14 @@ export default function CttApplicationsTable({ rows }: { rows: CttRow[] }) {
 
     return (
         <div>
+            <div className="flex flex-wrap justify-end gap-2 mb-3">
+                <a href="/api/admin/ctt-payouts/export" className="btn-cqg btn-outline-navy btn-sm">
+                    Payout info CSV
+                </a>
+                <a href="/api/admin/ctt-payouts/export?type=receipts" className="btn-cqg btn-outline-navy btn-sm">
+                    Receipts CSV
+                </a>
+            </div>
             <SheetToolbar sheet={sheet} total={rows.length} exportHref="/api/admin/ctt-applications/export" />
             <div style={{ overflowX: "auto", minHeight: 320 }}>
                 <table className="data-table">
@@ -110,6 +126,8 @@ export default function CttApplicationsTable({ rows }: { rows: CttRow[] }) {
                                     <span className={`tag ${STATUS_TAG[r.status]}`}>{r.status}</span>
                                     {!r.detailsComplete && <span className="text-ink-faint text-xs block mt-1">Application incomplete</span>}
                                 </td>
+                                <td style={{ whiteSpace: "nowrap" }}>{r.payoutInfo}</td>
+                                <td>{r.receipts.length > 0 ? <ReceiptLinks receipts={r.receipts} /> : "—"}</td>
                                 <td>
                                     <DecisionButtons applicationId={r.id} status={r.status} offerExpiresAt={r.offerExpiresAt} />
                                 </td>

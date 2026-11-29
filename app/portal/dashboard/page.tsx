@@ -10,6 +10,8 @@ import GameCard from "./GameCard";
 import DistributionDeskCard from "./DistributionDeskCard";
 import CpCard from "./CpCard";
 import PromotedEventCards from "./PromotedEventCards";
+import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
+import { loadCttPayout } from "@/lib/ctt-payout";
 import type { CqgProfile } from "@/lib/supabase/types";
 
 export const metadata = { title: "Dashboard — CQG Portal" };
@@ -53,6 +55,34 @@ export default async function DashboardPage() {
         redirect("/portal/complete-profile");
     }
 
+    // Accepted CTT competitors give their payout details before they see the rest.
+    const payout = await loadCttPayout(supabase, user.id);
+    if (payout && !payout.info) {
+        return (
+            <div className="portal-shell">
+                <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+                    <div>
+                        <span className="eyebrow text-sky-deep mb-2 block">CQG Portal</span>
+                        <h1 className="font-display font-extrabold text-2xl text-navy">
+                            Welcome, {profile.name.split(" ")[0]}
+                        </h1>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        {profile.tier === "admin" && (
+                            <a href="/portal/admin" className="btn-cqg btn-outline-navy btn-sm">
+                                Admin dashboard
+                            </a>
+                        )}
+                        <form action={logoutAction}>
+                            <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
+                        </form>
+                    </div>
+                </div>
+                <CttPayoutGate accent="sky" />
+            </div>
+        );
+    }
+
     return (
         <div className="portal-shell">
             <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
@@ -85,6 +115,8 @@ export default async function DashboardPage() {
 
             <div className="flex flex-col gap-10" style={{ maxWidth: 560 }}>
                 <PromotedEventCards userId={user.id} />
+
+                {payout && <CttPayoutSection payout={payout} accent="sky" />}
 
                 <section>
                     <h2 className="eyebrow mb-3 block">Your profile</h2>

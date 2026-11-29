@@ -1,0 +1,174 @@
+// Prize and reimbursement details for accepted CTT competitors (migration 0024), shared by both
+// portals, the admin screens and the exports. Safe to import from client components: it only
+// takes a Supabase client as an argument and never creates one.
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CttApplication, CttPayoutInfo, CttReceipt, CttReceiptCategory, Database } from "@/lib/supabase/types";
+
+// Both statuses show as "Accepted" on the dashboard.
+export const PAYOUT_STATUSES = ["accepted", "approved"] as const;
+
+export const RECEIPT_MAX_BYTES = 4 * 1024 * 1024;
+export const RECEIPT_MAX_LABEL = "4MB";
+export const RECEIPT_LIMIT = 20;
+export const RECEIPT_MAX_CENTS = 10_000 * 100;
+export const RECEIPT_CATEGORIES: { value: CttReceiptCategory; label: string }[] = [
+    { value: "travel", label: "Travel" },
+    { value: "lodging", label: "Lodging" },
+];
+
+export function isAcceptedCompetitor(status: CttApplication["status"]): boolean {
+    return (PAYOUT_STATUSES as readonly string[]).includes(status);
+}
+
+// Receipt upload is for accepted competitors who asked for travel help, plus the external ones who
+// never answered the question. Columbia/Barnard applicants aren't asked about travel.
+export function canUploadReceipts(
+    app: Pick<CttApplication, "status" | "applicant_type" | "travel_needed">
+): boolean {
+    return isAcceptedCompetitor(app.status) && app.applicant_type === "external" && app.travel_needed !== false;
+}
+
+export interface CttPayout {
+    application: CttApplication;
+    info: CttPayoutInfo | null;
+    receipts: CttReceipt[];
+}
+
+// The signed-in user's payout details, or null if they aren't an accepted competitor. Also null if
+// the lookup fails (for example before migration 0024 has run), so that a database problem never
+// locks anyone out of their dashboard.
+export async function loadCttPayout(client: SupabaseClient<Database>, userId: string): Promise<CttPayout | null> {
+    const { data: application, error: applicationError } = await client
+        .from("ctt_applications")
+        .select("*")
+        .or(`cqg_profile_id.eq.${userId},ctt_profile_id.eq.${userId}`)
+        .in("status", [...PAYOUT_STATUSES])
+        .order("submitted_at", { ascending: false })
+        .limit(1)
+        .maybeSingle()
+        .overrideTypes<CttApplication, { merge: false }>();
+
+    if (applicationError) console.error("[ctt payout] application lookup failed:", applicationError);
+    if (!application) return null;
+
+    const [info, receipts] = await Promise.all([
+        client
+            .from("ctt_payout_info")
+            .select("*")
+            .eq("application_id", application.id)
+            .maybeSingle()
+            .overrideTypes<CttPayoutInfo, { merge: false }>(),
+        client
+            .from("ctt_receipts")
+            .select("*")
+            .eq("application_id", application.id)
+            .order("uploaded_at")
+            .overrideTypes<CttReceipt[], { merge: false }>(),
+    ]);
+
+    if (info.error || receipts.error) {
+        console.error("[ctt payout] lookup failed:", info.error ?? receipts.error);
+        return null;
+    }
+
+    return { application, info: info.data, receipts: receipts.data ?? [] };
+}
+
+export type PayoutInfoValues = Omit<CttPayoutInfo, "application_id" | "created_at" | "updated_at">;
+
+export function isUnitedStates(country: string): boolean {
+    return /^(us|usa|u\.s\.|u\.s\.a\.|united states( of america)?)$/i.test(country.trim());
+}
+
+export function parsePayoutInfo(formData: FormData): { values: PayoutInfoValues } | { error: string } {
+    const text = (name: string, max = 120) => String(formData.get(name) || "").trim().slice(0, max);
+
+    const legal_name = text("legal_name");
+    const phone = text("phone", 30);
+    const address_line1 = text("address_line1", 160);
+    const address_line2 = text("address_line2", 160);
+    const city = text("city");
+    const state_region = text("state_region");
+    const postal_code = text("postal_code", 20);
+    const country = text("country", 80);
+    const zelle = text("zelle");
+    const venmo = text("venmo", 41).replace(/^@/, "");
+
+    if (!legal_name || !phone || !address_line1 || !city || !country) {
+        return { error: "Please fill in your legal name, phone number and mailing address." };
+    }
+    if (isUnitedStates(country) && (!state_region || !postal_code)) {
+        return { error: "US addresses need a state and ZIP code." };
+    }
+    const digits = (value: string) => value.replace(/\D/g, "").length;
+    if (!/^[0-9+().\-\s]+$/.test(phone) || digits(phone) < 7 || digits(phone) > 15) {
+        return { error: "Please enter a valid phone number." };
+    }
+    const zelleIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(zelle);
+    const zelleIsPhone = /^[0-9+().\-\s]+$/.test(zelle) && digits(zelle) >= 10 && digits(zelle) <= 15;
+    if (zelle && !zelleIsEmail && !zelleIsPhone) {
+        return { error: "For Zelle, enter the email or phone number it's linked to." };
+    }
+    if (venmo && !/^[A-Za-z0-9_.-]{2,40}$/.test(venmo)) {
+        return { error: "For Venmo, enter your username (letters, numbers, dashes or underscores)." };
+    }
+
+    return {
+        values: {
+            legal_name,
+            phone,
+            address_line1,
+            address_line2: address_line2 || null,
+            city,
+            state_region: state_region || null,
+            postal_code: postal_code || null,
+            country,
+            zelle: zelle || null,
+            venmo: venmo || null,
+        },
+    };
+}
+
+// "12", "12.5", "$1,204.99" -> cents. Null if it isn't a positive dollar amount within the limit.
+export function parseAmountCents(raw: string): number | null {
+    const cleaned = raw.trim().replace(/^\$/, "").replace(/,/g, "");
+    if (!/^\d+(\.\d{1,2})?$/.test(cleaned)) return null;
+    const cents = Math.round(Number(cleaned) * 100);
+    return cents > 0 && cents <= RECEIPT_MAX_CENTS ? cents : null;
+}
+
+export function formatCents(cents: number): string {
+    return (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
+}
+
+// Trust the file's own header rather than the type the browser reports.
+export async function sniffReceiptType(
+    file: Blob
+): Promise<{ extension: "pdf" | "jpg" | "png"; contentType: string } | null> {
+    const head = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
+    if (head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff) return { extension: "jpg", contentType: "image/jpeg" };
+    if (head[0] === 0x89 && head[1] === 0x50 && head[2] === 0x4e && head[3] === 0x47) {
+        return { extension: "png", contentType: "image/png" };
+    }
+    if (new TextDecoder("latin1").decode(head).includes("%PDF-")) return { extension: "pdf", contentType: "application/pdf" };
+    return null;
+}
+
+// Deleting an account cascades to the receipt rows but not to the stored files, so remove those
+// first. Best-effort: needs the service-role client.
+export async function removeReceiptFiles(admin: SupabaseClient<Database>, userId: string): Promise<void> {
+    const { data: apps } = await admin
+        .from("ctt_applications")
+        .select("id")
+        .or(`cqg_profile_id.eq.${userId},ctt_profile_id.eq.${userId}`)
+        .overrideTypes<{ id: string }[], { merge: false }>();
+    if (!apps?.length) return;
+
+    const { data: receipts } = await admin
+        .from("ctt_receipts")
+        .select("file_path")
+        .in("application_id", apps.map((a) => a.id))
+        .overrideTypes<{ file_path: string }[], { merge: false }>();
+    if (receipts?.length) await admin.storage.from("receipts").remove(receipts.map((r) => r.file_path));
+}

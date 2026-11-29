@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { insertRow, updateRow } from "@/lib/supabase/helpers";
 import { parseCttApplicationExtras } from "@/lib/ctt-application";
+import { removeReceiptFiles } from "@/lib/ctt-payout";
 import { RESUME_MAX_BYTES, RESUME_MAX_LABEL, looksLikePdf } from "@/lib/resume-file";
 import { GRAD_YEARS } from "@/lib/data/grad-years";
 import type { CqgProfile, CqgSchool, CqgMembershipCycle, CttCycle } from "@/lib/supabase/types";
@@ -162,6 +163,7 @@ export async function deleteAccountAction() {
     const admin = createServiceRoleClient();
     // Best-effort — the account deletion below is what actually matters.
     await admin.storage.from("resumes").remove([`cqg/${user.id}/resume.pdf`]);
+    await removeReceiptFiles(admin, user.id);
     await admin.auth.admin.deleteUser(user.id);
 
     try {

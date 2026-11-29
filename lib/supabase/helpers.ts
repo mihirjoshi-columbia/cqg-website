@@ -34,6 +34,17 @@ export async function insertRows<T extends keyof Tables>(
     return { error };
 }
 
+// Inserts the row, or replaces it if one with the same primary key exists.
+export async function upsertRow<T extends keyof Tables>(
+    client: SupabaseClient<Database>,
+    table: T,
+    values: Tables[T]["Insert"]
+): Promise<{ error: PostgrestError | null }> {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error } = await (client.from(table) as any).upsert(values);
+    return { error };
+}
+
 export async function updateRow<T extends keyof Tables>(
     client: SupabaseClient<Database>,
     table: T,
