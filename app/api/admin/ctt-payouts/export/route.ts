@@ -3,6 +3,7 @@ import { PAYOUT_STATUSES, canUploadReceipts } from "@/lib/ctt-payout";
 import { fetchAllPages, signedUrlMap } from "@/lib/supabase/helpers";
 import { requireAdmin } from "@/lib/admin";
 import { buildCsv, csvResponse } from "@/lib/csv";
+import { isTestAccount } from "@/lib/test-accounts";
 import { NextResponse } from "next/server";
 import type { CttPayoutInfo, CttReceipt } from "@/lib/supabase/types";
 
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
     const today = new Date().toISOString().slice(0, 10);
 
     try {
-        const receipts = await fetchAllPages<ReceiptRow>((from, to) =>
+        const allReceipts = await fetchAllPages<ReceiptRow>((from, to) =>
             admin
                 .from("ctt_receipts")
                 .select(`*, application:ctt_applications(${CTT_APPLICATION_SELECT})`)
@@ -37,6 +38,8 @@ export async function GET(request: Request) {
                 .range(from, to)
                 .overrideTypes<ReceiptRow[], { merge: false }>()
         );
+        const isTest = (app: CttApplicationRow) => isTestAccount((app.cqg ?? app.ctt)?.email);
+        const receipts = allReceipts.filter((r) => !isTest(r.application));
         const infos = await fetchAllPages<CttPayoutInfo>((from, to) =>
             admin
                 .from("ctt_payout_info")
@@ -83,7 +86,7 @@ export async function GET(request: Request) {
                 .overrideTypes<CttApplicationRow[], { merge: false }>()
         );
 
-        const rows = apps.map((app) => {
+        const rows = apps.filter((app) => !isTest(app)).map((app) => {
             const applicant = app.cqg ?? app.ctt;
             const info = infoByApplication.get(app.id);
             const own = receipts.filter((r) => r.application_id === app.id);

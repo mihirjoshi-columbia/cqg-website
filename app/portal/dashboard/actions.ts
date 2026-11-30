@@ -6,6 +6,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { insertRow, updateRow } from "@/lib/supabase/helpers";
 import { parseCttApplicationExtras } from "@/lib/ctt-application";
 import { removeReceiptFiles } from "@/lib/ctt-payout";
+import { isTestAccount } from "@/lib/test-accounts";
 import { RESUME_MAX_BYTES, RESUME_MAX_LABEL, looksLikePdf } from "@/lib/resume-file";
 import { GRAD_YEARS } from "@/lib/data/grad-years";
 import type { CqgProfile, CqgSchool, CqgMembershipCycle, CttCycle } from "@/lib/supabase/types";
@@ -159,6 +160,7 @@ export async function deleteAccountAction() {
         data: { user },
     } = await supabase.auth.getUser();
     if (!user) redirect("/portal/login");
+    if (isTestAccount(user.email)) redirect("/portal/dashboard");
 
     const admin = createServiceRoleClient();
     // Best-effort — the account deletion below is what actually matters.

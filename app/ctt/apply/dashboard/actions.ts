@@ -6,6 +6,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { callRpc, insertRow, updateRow } from "@/lib/supabase/helpers";
 import { parseCttApplicationExtras, parseTravelLodgingAnswers } from "@/lib/ctt-application";
 import { removeReceiptFiles } from "@/lib/ctt-payout";
+import { isTestAccount } from "@/lib/test-accounts";
 import { RESUME_MAX_BYTES, RESUME_MAX_LABEL, looksLikePdf } from "@/lib/resume-file";
 import type { CttCycle, CttApplication } from "@/lib/supabase/types";
 
@@ -130,6 +131,7 @@ export async function deleteAccountAction() {
         data: { user },
     } = await supabase.auth.getUser();
     if (!user) redirect("/ctt/apply/login");
+    if (isTestAccount(user.email)) redirect("/ctt/apply/dashboard");
 
     const admin = createServiceRoleClient();
     await admin.storage.from("resumes").remove([`ctt/${user.id}/resume.pdf`]);

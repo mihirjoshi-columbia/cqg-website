@@ -4,6 +4,7 @@ import { MEMBERSHIP_APPLICATION_SELECT, type MembershipApplicationRow } from "@/
 import { requireAdmin } from "@/lib/admin";
 import { buildCsv, csvResponse, slugify } from "@/lib/csv";
 import type { CqgMembershipCycle } from "@/lib/supabase/types";
+import { isTestAccount } from "@/lib/test-accounts";
 
 const RESUME_LINK_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
 
@@ -68,6 +69,7 @@ export async function GET() {
 
     for (const app of apps) {
         const p = app.profile;
+        if (isTestAccount(p?.email)) continue;
         const resumeLink = (p?.resume_path && resumeUrlByPath.get(p.resume_path)) || "";
 
         const accomplishments = [0, 1, 2, 3, 4].map((i) => app.accomplishments[i] ?? "");

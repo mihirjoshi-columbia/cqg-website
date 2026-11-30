@@ -12,6 +12,7 @@ import CpCard from "./CpCard";
 import PromotedEventCards from "./PromotedEventCards";
 import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
 import { loadCttPayout } from "@/lib/ctt-payout";
+import { isTestAccount } from "@/lib/test-accounts";
 import type { CqgProfile } from "@/lib/supabase/types";
 
 export const metadata = { title: "Dashboard — CQG Portal" };
@@ -164,7 +165,13 @@ export default async function DashboardPage() {
 
                 <section>
                     <h2 className="eyebrow mb-3 block">Account</h2>
-                    <DangerZone />
+                    {isTestAccount(user.email) ? (
+                        <p className="text-ink-faint text-sm">
+                            This is a permanent test account, so it can&apos;t be deleted.
+                        </p>
+                    ) : (
+                        <DangerZone />
+                    )}
                 </section>
             </div>
         </div>

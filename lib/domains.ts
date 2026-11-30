@@ -5,6 +5,8 @@
 // CTT-eligible rather than CQG — matches what was actually specified
 // ("columbia.edu or barnard.edu emails" / "any .edu, but NOT columbia or
 // barnard"), not a broader "anything under columbia.edu" rule.
+import { isTestAccount } from "./test-accounts";
+
 const CQG_DOMAINS = ["columbia.edu", "barnard.edu"];
 
 export function emailDomain(email: string): string {
@@ -17,6 +19,12 @@ export function emailDomain(email: string): string {
 // the UNI-format check that used to run here and locked existing users out.
 export function isCqgDomain(email: string): boolean {
     return CQG_DOMAINS.includes(emailDomain(email));
+}
+
+// Who may use the CQG login and password reset: Columbia/Barnard addresses, plus the permanent
+// test account, which isn't one. Signup still requires a CQG domain.
+export function isCqgLoginEmail(email: string): boolean {
+    return isCqgDomain(email) || isTestAccount(email);
 }
 
 // NOTE: there is deliberately no UNI-format check (2-3 letters + 4 digits on

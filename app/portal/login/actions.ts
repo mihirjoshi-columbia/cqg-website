@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
-import { isCqgDomain } from "@/lib/domains";
+import { isCqgLoginEmail } from "@/lib/domains";
 import { sendVerificationEmail } from "@/lib/email";
 
 export interface LoginState {
@@ -32,7 +32,7 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
     // out of accounts they had already created -- Barnard addresses are
     // usually firstname.lastname@barnard.edu and never matched it. Login is
     // the wrong place to enforce a signup rule; see lib/domains.ts.
-    if (!isCqgDomain(email)) {
+    if (!isCqgLoginEmail(email)) {
         return {
             error: "That's not a columbia.edu or barnard.edu email — log in through the CTT portal instead.",
         };
@@ -68,7 +68,7 @@ export async function resendVerificationAction(
     formData: FormData
 ): Promise<LoginState> {
     const email = String(formData.get("email") || "").trim().toLowerCase();
-    if (!email || !isCqgDomain(email)) {
+    if (!email || !isCqgLoginEmail(email)) {
         return { error: "Incorrect email or password." };
     }
 

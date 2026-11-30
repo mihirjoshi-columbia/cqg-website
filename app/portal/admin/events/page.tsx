@@ -4,6 +4,7 @@ import EventForm from "./EventForm";
 import LockToggle from "./LockToggle";
 import DeleteEventButton from "./DeleteEventButton";
 import { formatEventTime } from "@/lib/events";
+import { testProfileIds } from "@/lib/test-accounts";
 import type { CqgEvent } from "@/lib/supabase/types";
 
 export const metadata = { title: "Events — CQG Admin" };
@@ -20,12 +21,15 @@ export default async function AdminEventsPage({ searchParams }: { searchParams: 
 
     // RSVP/application count per event, shown in the delete confirmation.
     const counts = new Map<string, number>();
+    const excluded = await testProfileIds(supabase);
     await Promise.all(
         (events ?? []).map(async (e) => {
-            const { count } = await supabase
+            let query = supabase
                 .from("cqg_event_applications")
                 .select("id", { count: "exact", head: true })
                 .eq("event_id", e.id);
+            if (excluded.length) query = query.not("profile_id", "in", `(${excluded.join(",")})`);
+            const { count } = await query;
             counts.set(e.id, count ?? 0);
         })
     );

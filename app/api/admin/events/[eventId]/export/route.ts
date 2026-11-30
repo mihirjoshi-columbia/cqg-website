@@ -3,6 +3,7 @@ import { fetchAllPages } from "@/lib/supabase/helpers";
 import { EVENT_APPLICATION_SELECT, type EventApplicationRow } from "@/lib/supabase/rows";
 import { requireAdmin } from "@/lib/admin";
 import { buildCsv, csvResponse, slugify } from "@/lib/csv";
+import { isTestAccount } from "@/lib/test-accounts";
 import type { CqgEvent } from "@/lib/supabase/types";
 
 const COLUMNS = [
@@ -42,7 +43,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ eve
             .overrideTypes<EventApplicationRow[], { merge: false }>()
     );
 
-    const rows: unknown[][] = apps.map((app) => {
+    const rows: unknown[][] = apps.filter((app) => !isTestAccount(app.profile?.email)).map((app) => {
         const p = app.profile;
         return [
             p?.name ?? "",

@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/admin";
 import { fetchAllPages } from "@/lib/supabase/helpers";
+import { isTestAccount } from "@/lib/test-accounts";
 import MembersTable, { type MemberRow } from "./MembersTable";
 import type { CqgProfile } from "@/lib/supabase/types";
 
@@ -19,7 +20,7 @@ export default async function AdminMembersPage() {
     );
 
     // Plain data for the table (sorting and filtering run in the browser).
-    const rows: MemberRow[] = members.map((m) => ({
+    const rows: MemberRow[] = members.filter((m) => !isTestAccount(m.email)).map((m) => ({
         id: m.id,
         name: m.name,
         email: m.email,

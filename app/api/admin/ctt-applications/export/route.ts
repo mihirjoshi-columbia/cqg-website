@@ -3,6 +3,7 @@ import { CTT_APPLICATION_SELECT, travelLodgingLabel, type CttApplicationRow } fr
 import { fetchAllPages, signedUrlMap } from "@/lib/supabase/helpers";
 import { requireAdmin } from "@/lib/admin";
 import { buildCsv, csvResponse, slugify } from "@/lib/csv";
+import { isTestAccount } from "@/lib/test-accounts";
 import type { CttCycle } from "@/lib/supabase/types";
 
 const RESUME_LINK_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
@@ -73,6 +74,7 @@ export async function GET() {
 
     for (const app of apps) {
         const applicant = app.cqg ?? app.ctt;
+        if (isTestAccount(applicant?.email)) continue;
 
         const resumeLink = (applicant?.resume_path && resumeUrlByPath.get(applicant.resume_path)) || "";
 

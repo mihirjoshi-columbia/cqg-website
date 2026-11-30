@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { fetchAllPages } from "@/lib/supabase/helpers";
 import { EVENT_APPLICATION_SELECT, type EventApplicationRow } from "@/lib/supabase/rows";
 import { requireAdmin } from "@/lib/admin";
+import { isTestAccount } from "@/lib/test-accounts";
 import LockToggle from "../LockToggle";
 import DecideButtons from "./DecideButtons";
 import AttendanceToggle from "./AttendanceToggle";
@@ -44,10 +45,11 @@ export default async function EventDetailPage({ params }: { params: Promise<{ ev
             .overrideTypes<EventApplicationRow[], { merge: false }>()
     );
 
-    const accepted = apps.filter((a) => a.status === "accepted");
-    const pending = apps.filter((a) => a.status === "pending");
-    const waitlisted = apps.filter((a) => a.status === "waitlisted");
-    const other = apps.filter((a) => a.status === "rejected" || a.status === "withdrawn");
+    const listed = apps.filter((a) => !isTestAccount(a.profile?.email));
+    const accepted = listed.filter((a) => a.status === "accepted");
+    const pending = listed.filter((a) => a.status === "pending");
+    const waitlisted = listed.filter((a) => a.status === "waitlisted");
+    const other = listed.filter((a) => a.status === "rejected" || a.status === "withdrawn");
 
     function renderRow(app: EventApplicationRow, showDecide: boolean, showAttendance: boolean) {
         const p = app.profile;

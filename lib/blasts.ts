@@ -66,7 +66,9 @@ export async function resolveSegment(
         );
         const cqg = new Map(apps.flatMap((a) => (a.cqg ? [[a.cqg.id, a.cqg] as const] : [])));
         const ctt = new Map(apps.flatMap((a) => (a.ctt ? [[a.ctt.id, a.ctt] as const] : [])));
-        return [...[...cqg.values()].map(cqgRecipient), ...[...ctt.values()].map(cttRecipient)];
+        const cqgEmails = new Set([...cqg.values()].map((p) => p.email.toLowerCase()));
+        const external = [...ctt.values()].filter((p) => !cqgEmails.has(p.email.toLowerCase()));
+        return [...[...cqg.values()].map(cqgRecipient), ...external.map(cttRecipient)];
     }
 
     if (segmentType === "event_group") {

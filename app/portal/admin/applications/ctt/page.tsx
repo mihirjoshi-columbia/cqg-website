@@ -2,6 +2,7 @@ import { requireAdmin } from "@/lib/admin";
 import { CTT_APPLICATION_SELECT, travelLodgingLabel, type CttApplicationRow } from "@/lib/ctt-application";
 import { fetchAllPages } from "@/lib/supabase/helpers";
 import { isAcceptedCompetitor } from "@/lib/ctt-payout";
+import { isTestAccount } from "@/lib/test-accounts";
 import type { CttReceipt } from "@/lib/supabase/types";
 import CttApplicationsTable, { type CttRow } from "./CttApplicationsTable";
 
@@ -54,7 +55,8 @@ export default async function CttApplicationsPage() {
     }
 
     // Plain data for the table (sorting and filtering run in the browser).
-    const rows: CttRow[] = apps.map((app) => {
+    const listed = apps.filter((app) => !isTestAccount((app.cqg ?? app.ctt)?.email));
+    const rows: CttRow[] = listed.map((app) => {
         const applicant = app.cqg ?? app.ctt;
         return {
             id: app.id,

@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/admin";
 import { fetchAllPages } from "@/lib/supabase/helpers";
 import { MEMBERSHIP_APPLICATION_SELECT, type MembershipApplicationRow } from "@/lib/supabase/rows";
+import { isTestAccount } from "@/lib/test-accounts";
 import MembershipApplicationsTable, { type MembershipRow } from "./MembershipApplicationsTable";
 
 export const metadata = { title: "Membership Applications — CQG Admin" };
@@ -20,7 +21,8 @@ export default async function MembershipApplicationsPage() {
     );
 
     // Plain data for the table (sorting and filtering run in the browser).
-    const rows: MembershipRow[] = apps.map((app) => {
+    const listed = apps.filter((app) => !isTestAccount(app.profile?.email));
+    const rows: MembershipRow[] = listed.map((app) => {
         const p = app.profile;
         return {
             id: app.id,

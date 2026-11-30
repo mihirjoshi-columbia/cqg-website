@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/admin";
 import { fetchAllPages, signedUrlMap } from "@/lib/supabase/helpers";
 import { buildCsv, csvResponse } from "@/lib/csv";
+import { isTestAccount } from "@/lib/test-accounts";
 import type { CqgProfile } from "@/lib/supabase/types";
 
 const RESUME_LINK_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
@@ -35,7 +36,7 @@ async function exportMembers(onlyIds: string[] | null) {
             .overrideTypes<CqgProfile[], { merge: false }>()
     );
     const wanted = onlyIds ? new Set(onlyIds) : null;
-    const members = wanted ? all.filter((m) => wanted.has(m.id)) : all;
+    const members = all.filter((m) => !isTestAccount(m.email) && (!wanted || wanted.has(m.id)));
 
     const resumeUrlByPath = await signedUrlMap(
         admin,

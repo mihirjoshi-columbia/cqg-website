@@ -5,9 +5,10 @@ import type { User, SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/lib/supabase/types";
 
-// Which portal a signed-in user's account belongs to — a user's id exists in
-// exactly one of cqg_profiles / ctt_profiles, never both, since signup is
-// domain-gated. null means "not yet resolved" or "no matching profile row".
+// Which portal a signed-in user's account belongs to — signup is domain-gated, so a
+// user's id exists in only one of cqg_profiles / ctt_profiles. The exception is the
+// permanent test account, which has both and counts as CQG here. null means
+// "not yet resolved" or "no matching profile row".
 export type PortalKind = "cqg" | "ctt" | null;
 
 interface AuthContextValue {
