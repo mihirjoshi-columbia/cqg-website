@@ -8,6 +8,7 @@ import { revalidatePath } from "next/cache";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { insertRow, upsertRow } from "@/lib/supabase/helpers";
 import {
+    PAYOUT_DEADLINE_LABEL,
     RECEIPT_CATEGORIES,
     RECEIPT_LIMIT,
     RECEIPT_MAX_BYTES,
@@ -16,6 +17,7 @@ import {
     loadCttPayout,
     parseAmountCents,
     parsePayoutInfo,
+    payoutOpen,
     sniffReceiptType,
 } from "@/lib/ctt-payout";
 
@@ -42,6 +44,9 @@ function refreshDashboards() {
 export async function savePayoutInfoAction(_prev: PayoutActionState, formData: FormData): Promise<PayoutActionState> {
     const payout = await currentPayout();
     if (!payout) return { error: NOT_ELIGIBLE };
+    if (!payoutOpen()) {
+        return { error: `Payout details closed on ${PAYOUT_DEADLINE_LABEL}. Email us if something needs to change.` };
+    }
 
     const parsed = parsePayoutInfo(formData);
     if ("error" in parsed) return { error: parsed.error };
@@ -69,6 +74,9 @@ export async function uploadReceiptAction(_prev: PayoutActionState, formData: Fo
 
     const category = RECEIPT_CATEGORIES.find((c) => c.value === formData.get("category"))?.value;
     if (!category) return { error: "Choose travel or lodging." };
+    if (category === "travel" && !payoutOpen()) {
+        return { error: `Travel receipts closed on ${PAYOUT_DEADLINE_LABEL}. You can still upload lodging receipts.` };
+    }
 
     const amountCents = parseAmountCents(String(formData.get("amount") || ""));
     if (amountCents === null) return { error: "Enter the receipt amount in US dollars, for example 142.50." };
@@ -111,6 +119,9 @@ export async function deleteReceiptAction(receiptId: string): Promise<PayoutActi
     const payout = await currentPayout();
     const receipt = payout?.receipts.find((r) => r.id === receiptId);
     if (!receipt) return { error: "We couldn't find that receipt." };
+    if (receipt.category === "travel" && !payoutOpen()) {
+        return { error: "Travel receipts can't be removed after the deadline. Email us if something is wrong." };
+    }
 
     const admin = createServiceRoleClient();
     const { error } = await admin.from("ctt_receipts").delete().eq("id", receipt.id);

@@ -17,6 +17,16 @@ export const RECEIPT_CATEGORIES: { value: CttReceiptCategory; label: string }[] 
     { value: "lodging", label: "Lodging" },
 ];
 
+// Payout details, and travel receipts, must be in by this moment to be paid out: Monday, December 7,
+// 2026 at 11:59 PM Eastern (EST, UTC-5). Lodging receipts have no deadline. Always check on the
+// server: the dashboards and the actions both call payoutOpen() when they run.
+export const PAYOUT_DEADLINE_MS = new Date("2026-12-07T23:59:59-05:00").getTime();
+export const PAYOUT_DEADLINE_LABEL = "Monday, December 7 at 11:59 PM ET";
+
+export function payoutOpen(): boolean {
+    return Date.now() <= PAYOUT_DEADLINE_MS;
+}
+
 export function isAcceptedCompetitor(status: CttApplication["status"]): boolean {
     return (PAYOUT_STATUSES as readonly string[]).includes(status);
 }

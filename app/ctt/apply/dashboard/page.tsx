@@ -6,7 +6,7 @@ import ResumeUpload from "./ResumeUpload";
 import ApplicationCard from "./ApplicationCard";
 import DangerZone from "./DangerZone";
 import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
-import { loadCttPayout } from "@/lib/ctt-payout";
+import { canUploadReceipts, loadCttPayout, payoutOpen } from "@/lib/ctt-payout";
 import { isTestAccount } from "@/lib/test-accounts";
 import type { CttProfile } from "@/lib/supabase/types";
 
@@ -39,7 +39,7 @@ export default async function DashboardPage() {
 
     // Accepted competitors give their payout details before they see the rest.
     const payout = await loadCttPayout(supabase, user.id);
-    if (payout && !payout.info) {
+    if (payout && !payout.info && payoutOpen()) {
         return (
             <div className="portal-shell">
                 <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
@@ -53,7 +53,7 @@ export default async function DashboardPage() {
                         <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
                     </form>
                 </div>
-                <CttPayoutGate accent="pink" />
+                <CttPayoutGate accent="pink" travelReceipts={canUploadReceipts(payout.application)} />
             </div>
         );
     }

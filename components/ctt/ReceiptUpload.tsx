@@ -7,7 +7,14 @@ import {
     uploadReceiptAction,
     type PayoutActionState,
 } from "@/lib/ctt-payout-actions";
-import { RECEIPT_CATEGORIES, RECEIPT_LIMIT, RECEIPT_MAX_BYTES, RECEIPT_MAX_LABEL, formatCents } from "@/lib/ctt-payout";
+import {
+    PAYOUT_DEADLINE_LABEL,
+    RECEIPT_CATEGORIES,
+    RECEIPT_LIMIT,
+    RECEIPT_MAX_BYTES,
+    RECEIPT_MAX_LABEL,
+    formatCents,
+} from "@/lib/ctt-payout";
 import { openBlankTab, showUrlInTab, closeTab } from "@/lib/browser/open-tab";
 import type { CttReceipt } from "@/lib/supabase/types";
 
@@ -33,13 +40,24 @@ async function shrinkImage(file: File): Promise<File | null> {
     }
 }
 
-export default function ReceiptUpload({ receipts, accent }: { receipts: CttReceipt[]; accent: "pink" | "sky" }) {
+// travelOpen is false after the deadline: travel receipts can no longer be added or removed, but
+// lodging ones can.
+export default function ReceiptUpload({
+    receipts,
+    accent,
+    travelOpen,
+}: {
+    receipts: CttReceipt[];
+    accent: "pink" | "sky";
+    travelOpen: boolean;
+}) {
     const [state, formAction, pending] = useActionState(uploadReceiptAction, initialState);
     const [preparing, setPreparing] = useState(false);
     const [localError, setLocalError] = useState<string | null>(null);
     const [busyId, setBusyId] = useState<string | null>(null);
     const total = receipts.reduce((sum, r) => sum + r.amount_cents, 0);
     const error = localError ?? state.error;
+    const categories = travelOpen ? RECEIPT_CATEGORIES : RECEIPT_CATEGORIES.filter((c) => c.value !== "travel");
 
     async function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -89,6 +107,16 @@ export default function ReceiptUpload({ receipts, accent }: { receipts: CttRecei
                 Upload your travel and lodging receipts here, one at a time. We set stipends based on where you&apos;re
                 traveling from.
             </p>
+            {travelOpen ? (
+                <div className="form-banner form-banner-success" role="note">
+                    <strong>Deadline: {PAYOUT_DEADLINE_LABEL}.</strong> Travel receipts must be uploaded by then in
+                    order to be paid out.
+                </div>
+            ) : (
+                <div className="form-banner form-banner-error" role="note">
+                    Travel receipts closed on {PAYOUT_DEADLINE_LABEL}. You can still upload lodging receipts.
+                </div>
+            )}
 
             {receipts.length > 0 && (
                 <div className="flex flex-col">
@@ -108,14 +136,16 @@ export default function ReceiptUpload({ receipts, accent }: { receipts: CttRecei
                             >
                                 View
                             </button>
-                            <button
-                                type="button"
-                                onClick={() => remove(r.id)}
-                                disabled={busyId === r.id}
-                                className="text-ink-faint font-semibold text-sm underline underline-offset-2"
-                            >
-                                Remove
-                            </button>
+                            {(travelOpen || r.category !== "travel") && (
+                                <button
+                                    type="button"
+                                    onClick={() => remove(r.id)}
+                                    disabled={busyId === r.id}
+                                    className="text-ink-faint font-semibold text-sm underline underline-offset-2"
+                                >
+                                    Remove
+                                </button>
+                            )}
                         </div>
                     ))}
                     <p className="text-sm font-semibold text-navy pt-2">Total uploaded: {formatCents(total)}</p>
@@ -129,7 +159,7 @@ export default function ReceiptUpload({ receipts, accent }: { receipts: CttRecei
                         <label className="field-label" htmlFor="receipt_category">Type</label>
                         <select className="field-select" id="receipt_category" name="category" defaultValue="" required>
                             <option value="" disabled>Select a type</option>
-                            {RECEIPT_CATEGORIES.map((c) => (
+                            {categories.map((c) => (
                                 <option key={c.value} value={c.value}>{c.label}</option>
                             ))}
                         </select>
