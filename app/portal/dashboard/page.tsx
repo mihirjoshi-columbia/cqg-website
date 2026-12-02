@@ -1,5 +1,7 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { hasVisibleGame } from "@/lib/ctt-live/server";
 import { logoutAction } from "./actions";
 import ProfileForm from "./ProfileForm";
 import ResumeUpload from "./ResumeUpload";
@@ -57,7 +59,13 @@ export default async function DashboardPage() {
     }
 
     // Accepted CTT competitors give their payout details before they see the rest.
-    const payout = await loadCttPayout(supabase, user.id);
+    const [payout, live] = await Promise.all([loadCttPayout(supabase, user.id), hasVisibleGame(createServiceRoleClient(), user.id)]);
+    // Only shown once the person's team in a CTT Live game is activated.
+    const liveButton = live ? (
+        <Link href="/ctt/live" className="btn-cqg btn-pink btn-sm">
+            CTT Live
+        </Link>
+    ) : null;
     if (payout && !payout.info && payoutOpen()) {
         return (
             <div className="portal-shell">
@@ -69,6 +77,7 @@ export default async function DashboardPage() {
                         </h1>
                     </div>
                     <div className="flex items-center gap-3">
+                        {liveButton}
                         {profile.tier === "admin" && (
                             <a href="/portal/admin" className="btn-cqg btn-outline-navy btn-sm">
                                 Admin dashboard
@@ -94,6 +103,7 @@ export default async function DashboardPage() {
                     </h1>
                 </div>
                 <div className="flex items-center gap-3">
+                    {liveButton}
                     <span className={`tag ${TIER_TAG_CLASS[profile.tier]}`}>{TIER_LABEL[profile.tier]}</span>
                     <a href="/portal/events" className="btn-cqg btn-outline-navy btn-sm">
                         Events

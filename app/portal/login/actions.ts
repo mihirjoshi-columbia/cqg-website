@@ -57,7 +57,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
         return { error: "Incorrect email or password." };
     }
 
-    redirect(next.startsWith("/portal") ? next : "/portal/dashboard");
+    // CTT Live sends signed-out visitors here with next=/ctt/live/...
+    redirect(next.startsWith("/portal") || next.startsWith("/ctt/live") ? next : "/portal/dashboard");
 }
 
 // Resend the verification link for an account that exists but was never

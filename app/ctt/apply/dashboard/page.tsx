@@ -1,5 +1,5 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
 import { logoutAction } from "./actions";
 import ProfileForm from "./ProfileForm";
 import ResumeUpload from "./ResumeUpload";
@@ -8,6 +8,8 @@ import DangerZone from "./DangerZone";
 import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
 import { canUploadReceipts, loadCttPayout, payoutOpen } from "@/lib/ctt-payout";
 import { isTestAccount } from "@/lib/test-accounts";
+import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
+import { hasVisibleGame } from "@/lib/ctt-live/server";
 import type { CttProfile } from "@/lib/supabase/types";
 
 export const metadata = { title: "Dashboard — CTT" };
@@ -38,7 +40,13 @@ export default async function DashboardPage() {
     }
 
     // Accepted competitors give their payout details before they see the rest.
-    const payout = await loadCttPayout(supabase, user.id);
+    const [payout, live] = await Promise.all([loadCttPayout(supabase, user.id), hasVisibleGame(createServiceRoleClient(), user.id)]);
+    // Only shown once the person's team in a CTT Live game is activated.
+    const liveButton = live ? (
+        <Link href="/ctt/live" className="btn-cqg btn-pink btn-sm">
+            CTT Live
+        </Link>
+    ) : null;
     if (payout && !payout.info && payoutOpen()) {
         return (
             <div className="portal-shell">
@@ -49,9 +57,12 @@ export default async function DashboardPage() {
                             Welcome, {profile.name.split(" ")[0]}
                         </h1>
                     </div>
-                    <form action={logoutAction}>
-                        <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
-                    </form>
+                    <div className="flex items-center gap-3">
+                        {liveButton}
+                        <form action={logoutAction}>
+                            <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
+                        </form>
+                    </div>
                 </div>
                 <CttPayoutGate accent="pink" travelReceipts={canUploadReceipts(payout.application)} />
             </div>
@@ -67,9 +78,12 @@ export default async function DashboardPage() {
                         Welcome, {profile.name.split(" ")[0]}
                     </h1>
                 </div>
-                <form action={logoutAction}>
-                    <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
-                </form>
+                <div className="flex items-center gap-3">
+                    {liveButton}
+                    <form action={logoutAction}>
+                        <button type="submit" className="btn-cqg btn-outline-navy btn-sm">Log out</button>
+                    </form>
+                </div>
             </div>
 
             <div className="flex flex-col gap-10" style={{ maxWidth: 560 }}>

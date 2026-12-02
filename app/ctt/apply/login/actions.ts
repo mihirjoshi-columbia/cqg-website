@@ -53,7 +53,8 @@ export async function loginAction(_prev: LoginState, formData: FormData): Promis
         return { error: "Incorrect email or password." };
     }
 
-    redirect(next.startsWith("/ctt/apply") ? next : "/ctt/apply/dashboard");
+    // CTT Live sends signed-out visitors here with next=/ctt/live/...
+    redirect(next.startsWith("/ctt/apply") || next.startsWith("/ctt/live") ? next : "/ctt/apply/dashboard");
 }
 
 // See the CQG portal's equivalent in app/portal/login/actions.ts.

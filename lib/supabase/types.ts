@@ -140,6 +140,86 @@ export interface CttReceipt {
     uploaded_at: string;
 }
 
+// CTT Live (migration 0026). No RLS policies: only server code using the service role reads or
+// writes these, after checking who is asking.
+export type CttLiveRunKind = "test" | "competition";
+export type CttLiveAuctionStatus = "draft" | "open" | "closed" | "published";
+
+export interface CttLiveGame {
+    id: string;
+    slug: string;
+    name: string;
+    blurb: string;
+    sort_order: number;
+    created_at: string;
+}
+
+export interface CttLiveRun {
+    id: string;
+    game_id: string;
+    name: string;
+    kind: CttLiveRunKind;
+    status: "current" | "archived";
+    created_at: string;
+    created_by: string | null;
+    archived_at: string | null;
+    archived_by: string | null;
+}
+
+export interface CttLiveTeam {
+    id: string;
+    run_id: string;
+    number: number;
+    name: string;
+    activated_at: string | null;
+    created_at: string;
+}
+
+export interface CttLiveTeamMember {
+    team_id: string;
+    run_id: string;
+    user_id: string;
+    added_at: string;
+    added_by: string | null;
+}
+
+export interface CttLiveAuction {
+    id: string;
+    run_id: string;
+    title: string;
+    description: string;
+    winners: number;
+    min_bid: number;
+    max_bid: number;
+    rank_messages: string[];
+    status: CttLiveAuctionStatus;
+    created_at: string;
+    opened_at: string | null;
+    closed_at: string | null;
+    published_at: string | null;
+}
+
+export interface CttLiveBid {
+    id: number;
+    auction_id: string;
+    team_id: string;
+    amount: number;
+    submitted_by: string | null;
+    submitted_at: string;
+    simulated: boolean;
+}
+
+export interface CttLiveAward {
+    auction_id: string;
+    team_id: string;
+    rank: number;
+    amount: number;
+    message: string;
+    published_at: string;
+    edited_at: string | null;
+    first_seen_at: string | null;
+}
+
 type PromoKeys = "promote_on_home" | "promo_banner_text" | "promo_button_label" | "promo_color" | "promo_audience" | "eligibility";
 export type PromoColor = "pink" | "lime" | "sky";
 export type EventEligibility = "all" | "undergraduate" | "graduate";
@@ -330,6 +410,51 @@ export interface Database {
                 Update: Partial<CttReceipt>;
                 Relationships: [];
             };
+            ctt_live_games: {
+                Row: CttLiveGame;
+                Insert: Pick<CttLiveGame, "slug" | "name"> & Partial<Pick<CttLiveGame, "blurb" | "sort_order">>;
+                Update: Partial<CttLiveGame>;
+                Relationships: [];
+            };
+            ctt_live_runs: {
+                Row: CttLiveRun;
+                Insert: Pick<CttLiveRun, "game_id" | "name" | "kind"> & Partial<Pick<CttLiveRun, "created_by">>;
+                Update: Partial<CttLiveRun>;
+                Relationships: [];
+            };
+            ctt_live_teams: {
+                Row: CttLiveTeam;
+                Insert: Pick<CttLiveTeam, "run_id" | "number" | "name"> & Partial<Pick<CttLiveTeam, "activated_at">>;
+                Update: Partial<CttLiveTeam>;
+                Relationships: [];
+            };
+            ctt_live_team_members: {
+                Row: CttLiveTeamMember;
+                // writes go through ctt_live_add_members (deletes are direct)
+                Insert: Record<string, never>;
+                Update: Record<string, never>;
+                Relationships: [];
+            };
+            ctt_live_auctions: {
+                Row: CttLiveAuction;
+                Insert: Pick<CttLiveAuction, "run_id" | "title" | "description" | "winners" | "min_bid" | "max_bid" | "rank_messages"> &
+                    Partial<Pick<CttLiveAuction, "status" | "opened_at">>;
+                Update: Partial<CttLiveAuction>;
+                Relationships: [];
+            };
+            ctt_live_bids: {
+                Row: CttLiveBid;
+                Insert: Pick<CttLiveBid, "auction_id" | "team_id" | "amount"> & Partial<Pick<CttLiveBid, "submitted_by" | "submitted_at" | "simulated">>;
+                Update: Record<string, never>;
+                Relationships: [];
+            };
+            ctt_live_awards: {
+                Row: CttLiveAward;
+                // written by ctt_live_publish_results; admins may edit the message
+                Insert: Record<string, never>;
+                Update: Partial<Pick<CttLiveAward, "message" | "edited_at">>;
+                Relationships: [];
+            };
             cqg_events: {
                 Row: CqgEvent;
                 Insert: Omit<CqgEvent, "id" | "created_at" | "applications_locked" | "instant_rsvp" | PromoKeys> &
@@ -430,6 +555,30 @@ export interface Database {
                     p_attestation: boolean;
                 };
                 Returns: undefined;
+            };
+            ctt_live_add_members: {
+                Args: { p_team_id: string; p_user_ids: string[]; p_added_by: string | null };
+                Returns: number;
+            };
+            ctt_live_submit_bid: {
+                Args: { p_auction_id: string; p_user_id: string; p_amount: number };
+                Returns: CttLiveBid;
+            };
+            ctt_live_close_auction: {
+                Args: { p_auction_id: string };
+                Returns: undefined;
+            };
+            ctt_live_publish_results: {
+                Args: { p_auction_id: string; p_messages: Record<string, string> };
+                Returns: number;
+            };
+            ctt_live_hub: {
+                Args: { p_user_id: string };
+                Returns: Json;
+            };
+            ctt_live_competitor_view: {
+                Args: { p_user_id: string; p_slug: string };
+                Returns: Json;
             };
             respond_ctt_offer: {
                 Args: { p_application_id: string; p_accept: boolean };
