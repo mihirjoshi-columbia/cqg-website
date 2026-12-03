@@ -125,8 +125,13 @@ const roots = [...new Set(bigLittlePairs.flatMap((p) => p.bigs))].filter((name) 
 
 export const lineageFamilies: LineageFamily[] = roots
     .map((name) => {
-        const headNames = [name, ...[...jointHeadOf].filter(([, into]) => into === name).map(([co]) => co)];
-        const littles = headNames.flatMap((h) => build(h).littles);
+        // Joint heads, and each generation of littles, are shown alphabetically.
+        const headNames = [name, ...[...jointHeadOf].filter(([, into]) => into === name).map(([co]) => co)].sort(
+            (a, b) => a.localeCompare(b)
+        );
+        const littles = headNames
+            .flatMap((h) => build(h).littles)
+            .sort((a, b) => a.person.name.localeCompare(b.person.name));
         return {
             heads: headNames.map(person),
             littles,
@@ -134,7 +139,7 @@ export const lineageFamilies: LineageFamily[] = roots
             generations: 1 + Math.max(0, ...littles.map(depth)),
         };
     })
-    .sort((a, b) => b.people - a.people || b.generations - a.generations || a.heads[0].name.localeCompare(b.heads[0].name));
+    .sort((a, b) => a.heads[0].name.localeCompare(b.heads[0].name));
 
 /** Every node below a family's heads. */
 export const descendants = (nodes: LineageNode[]): LineageNode[] => nodes.flatMap((n) => [n, ...descendants(n.littles)]);

@@ -11,7 +11,6 @@ export const internshipByName: Record<string, string> = {
     "Leo Sun": "Optiver",
     "Nikas Lukyanov": "Citadel Securities",
     "Rohan Timmaraju": "Citadel GQS",
-    "Shobini Iyer": "Google",
     "Shriya Mahakala": "Jane Street",
     "Aurora Wang": "IMC",
     "Nikhil Mudumbi": "Jane Street",
@@ -22,6 +21,7 @@ export const internshipByName: Record<string, string> = {
 };
 
 export const fullTimeByName: Record<string, string> = {
+    "Shobini Iyer": "Google",
     "Thomas Chen": "PhD at Stanford",
     "Karina Dovgodko": "PhD at Brown",
     "Oliver Jin Wang": "PhD at Columbia",
