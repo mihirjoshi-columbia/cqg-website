@@ -81,6 +81,40 @@ async function createGame(ctx: Ctx, p: Payload): Promise<ActionResult> {
     return { ok: true, note: `Added ${name}. Open it to start a run.` };
 }
 
+// ---------- Host console ----------
+
+// The HTML page organizers run on the presenter laptop. It describes the game, so it's uploaded here
+// and kept in the database rather than committed to this public repo.
+const MAX_CONSOLE_CHARS = 4_000_000;
+
+async function gameExists(ctx: Ctx, gameId: string): Promise<boolean> {
+    if (!gameId) return false;
+    const { count } = await ctx.admin.from("ctt_live_games").select("id", { count: "exact", head: true }).eq("id", gameId);
+    return !!count;
+}
+
+async function uploadHostConsole(ctx: Ctx, p: Payload): Promise<ActionResult> {
+    const gameId = str(p.gameId);
+    const html = str(p.html);
+    const fileName = str(p.fileName).trim().slice(0, 200);
+    if (!(await gameExists(ctx, gameId))) return fail("That game no longer exists.");
+    if (!html.trim()) return fail("That file is empty.");
+    if (html.length > MAX_CONSOLE_CHARS) return fail("That file is too large (4 MB at most).");
+    if (!/<html[\s>]/i.test(html.slice(0, 5000))) return fail("That doesn't look like an HTML page.");
+    const { error } = await ctx.admin
+        .from("ctt_live_host_consoles")
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .upsert({ game_id: gameId, html, file_name: fileName, updated_at: nowIso(), updated_by: ctx.profile.id } as any, { onConflict: "game_id" });
+    if (error) return dbError("uploadHostConsole", error);
+    return { ok: true, note: `Uploaded ${fileName || "the host console"}.` };
+}
+
+async function removeHostConsole(ctx: Ctx, p: Payload): Promise<ActionResult> {
+    const { error } = await ctx.admin.from("ctt_live_host_consoles").delete().eq("game_id", str(p.gameId));
+    if (error) return dbError("removeHostConsole", error);
+    return { ok: true, note: "Removed the host console." };
+}
+
 // ---------- Runs ----------
 
 async function startRun(ctx: Ctx, p: Payload): Promise<ActionResult> {
@@ -407,6 +441,8 @@ async function simulateBids(ctx: Ctx, p: Payload): Promise<ActionResult> {
 
 const ACTIONS: Record<string, (ctx: Ctx, p: Payload) => Promise<ActionResult>> = {
     createGame,
+    uploadHostConsole,
+    removeHostConsole,
     startRun,
     archiveRun,
     createTeam,

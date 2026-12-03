@@ -154,6 +154,14 @@ export interface CttLiveGame {
     created_at: string;
 }
 
+export interface CttLiveHostConsole {
+    game_id: string;
+    html: string;
+    file_name: string;
+    updated_at: string;
+    updated_by: string | null;
+}
+
 export interface CttLiveRun {
     id: string;
     game_id: string;
@@ -414,6 +422,12 @@ export interface Database {
                 Row: CttLiveGame;
                 Insert: Pick<CttLiveGame, "slug" | "name"> & Partial<Pick<CttLiveGame, "blurb" | "sort_order">>;
                 Update: Partial<CttLiveGame>;
+                Relationships: [];
+            };
+            ctt_live_host_consoles: {
+                Row: CttLiveHostConsole;
+                Insert: Pick<CttLiveHostConsole, "game_id" | "html" | "file_name"> & Partial<Pick<CttLiveHostConsole, "updated_at" | "updated_by">>;
+                Update: Partial<Omit<CttLiveHostConsole, "game_id">>;
                 Relationships: [];
             };
             ctt_live_runs: {

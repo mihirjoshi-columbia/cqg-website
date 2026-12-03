@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Game, State } from "@/lib/ctt-live/types";
+import type { Game, HostConsoleInfo, State } from "@/lib/ctt-live/types";
 import AuctionsPanel from "./AuctionsPanel";
 import TeamsPanel from "./TeamsPanel";
 import FeesPanel from "./FeesPanel";
 import ArchivedRunsPanel from "./ArchivedRunsPanel";
+import HostConsolePanel from "./HostConsolePanel";
 import { CurrentRunBanner, StartRunCard } from "./RunControls";
 
 const SUBTABS = [
@@ -14,11 +15,25 @@ const SUBTABS = [
     { key: "teams", label: "Teams" },
     { key: "fees", label: "Fees & export" },
     { key: "archived", label: "Archived runs" },
+    { key: "console", label: "Host console" },
 ] as const;
 
 // One game's admin screen, e.g. /portal/admin/ctt-live/<game-slug>. `state` holds this game's
-// runs only; the server page reloads it every 2 seconds (LiveRefresh) and after every action.
-export default function AdminLive({ game, tab, state, live }: { game: Game; tab: string; state: State; live: React.ReactNode }) {
+// runs only; the server page reloads it every 2 seconds (LiveRefresh) and after every action, except on
+// the Host console tab, which isn't refreshed so its frame isn't disturbed.
+export default function AdminLive({
+    game,
+    tab,
+    state,
+    live,
+    hostConsole,
+}: {
+    game: Game;
+    tab: string;
+    state: State;
+    live: React.ReactNode;
+    hostConsole: HostConsoleInfo | null;
+}) {
     const router = useRouter();
     const refresh = () => router.refresh();
     const run = state.runs.find((r) => r.status === "current") ?? null;
@@ -48,7 +63,9 @@ export default function AdminLive({ game, tab, state, live }: { game: Game; tab:
                 </div>
                 {live}
             </div>
-            {tab === "archived" ? (
+            {tab === "console" ? (
+                <HostConsolePanel game={game} info={hostConsole} refresh={refresh} />
+            ) : tab === "archived" ? (
                 <ArchivedRunsPanel state={state} />
             ) : !scoped ? (
                 <StartRunCard gameId={game.id} state={state} refresh={refresh} />

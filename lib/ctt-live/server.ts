@@ -9,12 +9,13 @@ import type {
     CttLiveAward,
     CttLiveBid,
     CttLiveGame,
+    CttLiveHostConsole,
     CttLiveRun,
     CttLiveTeam,
     CttLiveTeamMember,
     Database,
 } from "@/lib/supabase/types";
-import type { CompetitorResponse, Game, HubGame, Person, State } from "./types";
+import type { CompetitorResponse, Game, HostConsoleInfo, HubGame, Person, State } from "./types";
 
 type Admin = SupabaseClient<Database>;
 
@@ -34,6 +35,20 @@ export async function loadGames(admin: Admin): Promise<Game[]> {
         .overrideTypes<CttLiveGame[], { merge: false }>();
     if (error) throw error;
     return (data ?? []).map(toGame);
+}
+
+// ---------- Host console ----------
+
+// Which host console file a game has, if any. Leaves out the HTML itself, which can be large.
+export async function loadHostConsoleInfo(admin: Admin, gameId: string): Promise<HostConsoleInfo | null> {
+    const { data, error } = await admin
+        .from("ctt_live_host_consoles")
+        .select("file_name, updated_at")
+        .eq("game_id", gameId)
+        .maybeSingle()
+        .overrideTypes<Pick<CttLiveHostConsole, "file_name" | "updated_at">, { merge: false }>();
+    if (error) throw error;
+    return data ? { fileName: data.file_name, updatedAt: msNow(data.updated_at) } : null;
 }
 
 // ---------- People ----------

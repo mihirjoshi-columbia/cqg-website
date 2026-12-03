@@ -134,6 +134,12 @@ export interface CompetitorView {
     }[];
 }
 
+// The uploaded host console of a game, without its HTML (served separately, to admins only).
+export interface HostConsoleInfo {
+    fileName: string;
+    updatedAt: number;
+}
+
 export type ActionResult = { ok: true; note?: string } | { ok: false; error: string };
 
 export type CompetitorResponse = CompetitorView | { visible: false };
