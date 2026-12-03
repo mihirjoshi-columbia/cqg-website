@@ -43,13 +43,11 @@ function Littles({ nodes, lines }: { nodes: LineageNode[]; lines: number }) {
             {nodes.map((node) => (
                 <li key={node.person.name}>
                     <div className="lineage-node">
-                        <Name
-                            person={node.person}
-                            className={node.secondBig ? "lineage-little lineage-second" : "lineage-little"}
-                            lines={lines}
-                            coBigs={node.coBigs}
-                        />
-                        {node.secondBig && <span className="lineage-note">2nd big</span>}
+                        {node.littles.length > 0 ? (
+                            <Name person={node.person} className="lineage-big" coBigs={node.coBigs} />
+                        ) : (
+                            <Name person={node.person} className="lineage-little" lines={lines} coBigs={node.coBigs} />
+                        )}
                     </div>
                     <Littles nodes={node.littles} lines={lines} />
                 </li>
@@ -59,11 +57,17 @@ function Littles({ nodes, lines }: { nodes: LineageNode[]; lines: number }) {
 }
 
 function Family({ family }: { family: LineageFamily }) {
-    const lines = Math.max(0, ...descendants(family.root).map((n) => careerLineCount(n.person)));
+    // Pills (people with no littles) in a family are all the same height.
+    const pills = descendants(family.littles).filter((n) => n.littles.length === 0);
+    const lines = Math.max(0, ...pills.map((n) => careerLineCount(n.person)));
     return (
         <div className="lineage-family">
-            <Name person={family.root.person} className="lineage-big" />
-            <Littles nodes={family.root.littles} lines={lines} />
+            <div className={family.heads.length > 1 ? "lineage-heads lineage-heads-joint" : "lineage-heads"}>
+                {family.heads.map((head) => (
+                    <Name key={head.name} person={head} className="lineage-big" />
+                ))}
+            </div>
+            <Littles nodes={family.littles} lines={lines} />
         </div>
     );
 }
@@ -72,7 +76,7 @@ export default function LineageGraph() {
     return (
         <div className="lineage-graph">
             {lineageFamilies.map((family) => (
-                <Family key={family.root.person.name} family={family} />
+                <Family key={family.heads[0].name} family={family} />
             ))}
         </div>
     );

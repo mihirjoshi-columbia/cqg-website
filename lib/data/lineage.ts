@@ -1,9 +1,9 @@
 import { careerOf, type Career } from "@/lib/data/careers";
 import { currentMembers, exec2025, newUnderclassmen2627, seniorAdvisors, seniorMembers2627 } from "@/lib/data/members";
 
-// One row per little. `bigs[0]` is the big they are drawn under; any others are co-bigs,
-// shown as "+ Name" beside them (and, if a co-big heads a different family, as a dashed
-// "2nd big" pill in that family). Anyone who is never a little heads their own family.
+// One row per little. `bigs[0]` is the big they are drawn under; any others are co-bigs.
+// A co-big who heads their own family is merged in: both heads sit side by side and
+// connect down to the shared little. Anyone who is never a little heads a family.
 // Names should match the rosters in lib/data/members.ts so LinkedIn links resolve.
 export const bigLittlePairs: { little: string; bigs: string[] }[] = [
     // Nikhil Mudumbi
@@ -34,7 +34,7 @@ export const bigLittlePairs: { little: string; bigs: string[] }[] = [
     { little: "Victor Robila", bigs: ["Steven Spasov"] },
     { little: "Ethan Schales", bigs: ["Victor Robila"] },
     { little: "Sasha Martynov", bigs: ["Nikas Lukyanov"] },
-    { little: "Carlos Sarkis", bigs: ["Ethan Schales", "Victor Robila"] },
+    { little: "Carlos Sarkis", bigs: ["Ethan Schales"] },
     // Ben Proothi
     { little: "Ethan Badner", bigs: ["Ben Proothi"] },
     { little: "Harry Zhang", bigs: ["Ben Proothi"] },
@@ -80,15 +80,15 @@ export interface LineagePerson extends Career {
 
 export interface LineageNode {
     person: LineagePerson;
-    /** Co-bigs besides the big this node is drawn under. */
+    /** Co-bigs who aren't drawn as joint heads of this family; shown as "+ Name". */
     coBigs: string[];
-    /** True for a dashed placeholder in a co-big's family; the person is drawn in full elsewhere. */
-    secondBig?: boolean;
     littles: LineageNode[];
 }
 
 export interface LineageFamily {
-    root: LineageNode;
+    /** One head, or several side by side when they share a little. */
+    heads: LineagePerson[];
+    littles: LineageNode[];
     people: number;
     generations: number;
 }
@@ -96,37 +96,45 @@ export interface LineageFamily {
 const person = (name: string): LineagePerson => ({ name, linkedin: linkedinByName.get(name), ...careerOf(name) });
 
 const bigsOf = new Map(bigLittlePairs.map((p) => [p.little, p.bigs] as const));
-const byName = (a: { person: LineagePerson }, b: { person: LineagePerson }) => a.person.name.localeCompare(b.person.name);
-
+const isRoot = (name: string) => !bigsOf.has(name);
 const rootOf = (name: string): string => {
     const bigs = bigsOf.get(name);
     return bigs ? rootOf(bigs[0]) : name;
 };
 
-function build(name: string, coBigs: string[] = []): LineageNode {
-    const littles: LineageNode[] = bigLittlePairs
-        .filter((p) => p.bigs[0] === name)
-        .map((p) => build(p.little, p.bigs.slice(1)));
-    // Littles for whom this person is a co-big but who live in another family.
-    for (const p of bigLittlePairs) {
-        if (p.bigs.slice(1).includes(name) && rootOf(p.little) !== rootOf(name)) {
-            littles.push({ person: person(p.little), coBigs: [], secondBig: true, littles: [] });
-        }
+// Co-bigs who head a family of their own become joint heads of the shared little's family.
+const jointHeadOf = new Map<string, string>(); // co-big root -> root of the family they join
+for (const { little, bigs } of bigLittlePairs) {
+    for (const co of bigs.slice(1)) {
+        if (isRoot(co) && co !== rootOf(little)) jointHeadOf.set(co, rootOf(little));
     }
-    return { person: person(name), coBigs, littles: littles.sort(byName) };
+}
+
+function build(name: string, coBigs: string[] = []): LineageNode {
+    const littles = bigLittlePairs
+        .filter((p) => p.bigs[0] === name)
+        .map((p) => build(p.little, p.bigs.slice(1).filter((co) => !jointHeadOf.has(co))))
+        .sort((a, b) => a.person.name.localeCompare(b.person.name));
+    return { person: person(name), coBigs, littles };
 }
 
 const count = (n: LineageNode): number => 1 + n.littles.reduce((s, l) => s + count(l), 0);
 const depth = (n: LineageNode): number => 1 + Math.max(0, ...n.littles.map(depth));
 
-const roots = [...new Set(bigLittlePairs.flatMap((p) => p.bigs))].filter((name) => !bigsOf.has(name));
+const roots = [...new Set(bigLittlePairs.flatMap((p) => p.bigs))].filter((name) => isRoot(name) && !jointHeadOf.has(name));
 
 export const lineageFamilies: LineageFamily[] = roots
     .map((name) => {
-        const root = build(name);
-        return { root, people: count(root), generations: depth(root) };
+        const headNames = [name, ...[...jointHeadOf].filter(([, into]) => into === name).map(([co]) => co)];
+        const littles = headNames.flatMap((h) => build(h).littles);
+        return {
+            heads: headNames.map(person),
+            littles,
+            people: headNames.length + littles.reduce((s, l) => s + count(l), 0),
+            generations: 1 + Math.max(0, ...littles.map(depth)),
+        };
     })
-    .sort((a, b) => b.people - a.people || b.generations - a.generations || byName(a.root, b.root));
+    .sort((a, b) => b.people - a.people || b.generations - a.generations || a.heads[0].name.localeCompare(b.heads[0].name));
 
-/** Every node below the head of a family, for sizing pills consistently. */
-export const descendants = (n: LineageNode): LineageNode[] => n.littles.flatMap((l) => [l, ...descendants(l)]);
+/** Every node below a family's heads. */
+export const descendants = (nodes: LineageNode[]): LineageNode[] => nodes.flatMap((n) => [n, ...descendants(n.littles)]);
