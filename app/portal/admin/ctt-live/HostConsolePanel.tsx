@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { act } from "./act";
-import type { Game, HostConsoleInfo } from "@/lib/ctt-live/types";
+import type { BoardInfo, Game, HostConsoleInfo } from "@/lib/ctt-live/types";
 
 const MAX_BYTES = 4_000_000;
 
@@ -11,7 +11,21 @@ const MAX_BYTES = 4_000_000;
 // /portal/admin/ctt-live/<game-slug>/console. It also runs in the frame below, but a tab of its own is
 // better on the day: the whole screen, keyboard shortcuts work without clicking into a frame, and its
 // "Open projector" window stays tied to that tab.
-export default function HostConsolePanel({ game, info, refresh }: { game: Game; info: HostConsoleInfo | null; refresh: () => void }) {
+const CLOCK_WORDS: Record<BoardInfo["clock"]["state"], string> = { before: "before the round", running: "clock running", paused: "clock paused", over: "round over" };
+
+export default function HostConsolePanel({
+    game,
+    info,
+    board,
+    hasRun,
+    refresh,
+}: {
+    game: Game;
+    info: HostConsoleInfo | null;
+    board: BoardInfo | null;
+    hasRun: boolean;
+    refresh: () => void;
+}) {
     const src = `/portal/admin/ctt-live/${game.slug}/console`;
     const fileRef = useRef<HTMLInputElement>(null);
     const [busy, setBusy] = useState(false);
@@ -79,6 +93,14 @@ export default function HostConsolePanel({ game, info, refresh }: { game: Game; 
                             />
                         </div>
                     </div>
+                    <p className="text-sm text-ink-soft">
+                        <span className="font-semibold text-navy">Competitor dashboard:</span>{" "}
+                        {!hasRun
+                            ? "start a run first. The console publishes to the game's current run."
+                            : board
+                              ? `last published ${new Date(board.updatedAt).toLocaleTimeString()} (${CLOCK_WORDS[board.clock.state]}, minute ${Math.floor(board.clock.elapsed / 60)}). ${board.auctionRows.length} row${board.auctionRows.length === 1 ? "" : "s"} can be linked to auctions.`
+                              : "not published for this run yet. The console publishes when you start the round, at every cue, and when you press Publish now."}
+                    </p>
                     <p className="text-xs text-ink-faint">
                         Run the round from its own tab on the presenter laptop, then use its Open projector button for the second screen. The console
                         keeps its state for that tab only, so reloading it resumes with the clock paused, but another laptop or tab starts fresh.

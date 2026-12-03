@@ -6,12 +6,13 @@ import { useRouter } from "next/navigation";
 import { Lock } from "lucide-react";
 import { useNow, usePoll } from "@/lib/ctt-live/client";
 import { clock, elapsed, ordinal } from "@/lib/ctt-live/logic";
-import type { ActionResult, CompetitorResponse, CompetitorView } from "@/lib/ctt-live/types";
+import type { ActionResult, Board, CompetitorResponse, CompetitorView } from "@/lib/ctt-live/types";
+import { Box, DashboardSections, RoundClock, UpdatesFeed } from "./Dashboard";
 
 function Card({ children }: { children: React.ReactNode }) {
     return (
-        <div className="event-card">
-            <div className="event-card-body">{children}</div>
+        <div className="event-card" style={{ width: "100%" }}>
+            <div className="event-card-body" style={{ padding: "1rem 1.25rem", gap: "0.65rem" }}>{children}</div>
         </div>
     );
 }
@@ -67,7 +68,7 @@ function BidForm({ view, slug, onSubmitted }: { view: CompetitorView; slug: stri
 
     if (confirming !== null) {
         return (
-            <div className="flex flex-col gap-3 border-t border-line pt-4">
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
                 <p className="text-navy text-sm">
                     Bid <strong className="font-mono text-base">{confirming}</strong> credits for <strong>{view.team.name}</strong>?
                     This is final for your whole team. Neither you nor your teammates can change it.
@@ -85,12 +86,12 @@ function BidForm({ view, slug, onSubmitted }: { view: CompetitorView; slug: stri
     }
 
     return (
-        <form onSubmit={review} className="flex flex-col gap-4 border-t border-line pt-4">
-            <div className="field">
-                <label className="field-label" htmlFor="bid">Your team&apos;s bid (credits)</label>
+        <form onSubmit={review} className="flex flex-col gap-2 border-t border-line pt-3">
+            <label className="field-label" htmlFor="bid">Your team&apos;s bid (credits)</label>
+            <div className="flex items-center gap-2 flex-wrap">
                 <input
                     className="field-input font-mono"
-                    style={{ fontSize: "1.25rem", maxWidth: 200 }}
+                    style={{ fontSize: "1.2rem", maxWidth: 140, padding: "0.45rem 0.7rem" }}
                     id="bid"
                     name="bid"
                     type="text"
@@ -100,12 +101,12 @@ function BidForm({ view, slug, onSubmitted }: { view: CompetitorView; slug: stri
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                 />
-                <span className="field-hint">
-                    Whole number from {a.minBid} to {a.maxBid}. Anyone on your team can submit, and the first bid is final.
-                </span>
+                <button type="submit" className="btn-cqg btn-pink btn-sm w-fit">Submit bid</button>
             </div>
+            <span className="field-hint">
+                Whole number from {a.minBid} to {a.maxBid}. Anyone on your team can submit, and the first bid is final.
+            </span>
             {error && <div className="form-banner form-banner-error" role="alert">{error}</div>}
-            <button type="submit" className="btn-cqg btn-pink btn-sm w-fit">Submit bid</button>
         </form>
     );
 }
@@ -130,7 +131,7 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
             </div>
         );
         body = a.bid ? (
-            <div className="flex flex-col gap-2 border-t border-line pt-4">
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
                 <div className="flex items-center gap-2 text-navy">
                     <Lock size={16} />
                     <span className="field-label" style={{ color: "var(--navy)" }}>Your team&apos;s bid is locked in</span>
@@ -147,7 +148,7 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
     } else if (a.status === "closed") {
         tag = <span className="tag tag-outline w-fit">Bidding closed</span>;
         body = (
-            <div className="flex flex-col gap-2 border-t border-line pt-4">
+            <div className="flex flex-col gap-2 border-t border-line pt-3">
                 {a.bid ? (
                     <>
                         <p className="text-navy text-sm">
@@ -166,7 +167,7 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
         if (r && r.won) {
             tag = <span className="tag tag-lime w-fit">Top {a.winners} · {ordinal(r.rank)} place</span>;
             body = (
-                <div className="flex flex-col gap-3 border-t border-line pt-4">
+                <div className="flex flex-col gap-2 border-t border-line pt-3">
                     <span className="field-label">Your information</span>
                     <div style={{ background: "var(--paper)", borderLeft: "3px solid var(--lime-deep)", padding: "1rem 1.1rem" }}>
                         <p className="text-navy font-semibold whitespace-pre-wrap" style={{ fontSize: "1.05rem", lineHeight: 1.5 }}>{r.message}</p>
@@ -181,7 +182,7 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
         } else {
             tag = <span className="tag tag-outline w-fit">Not in the top {a.winners}</span>;
             body = (
-                <div className="flex flex-col gap-2 border-t border-line pt-4">
+                <div className="flex flex-col gap-2 border-t border-line pt-3">
                     <p className="text-navy text-sm">
                         {a.bid ? (
                             <>Your team bid <strong className="font-mono">{a.bid.amount}</strong> credits but wasn&apos;t in the top {a.winners}. Nothing is charged.</>
@@ -197,8 +198,8 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
     return (
         <Card>
             {tag}
-            <div className="flex flex-col gap-2">
-                <h2 className="font-display font-extrabold text-xl text-navy">{a.title}</h2>
+            <div className="flex flex-col gap-1">
+                <h2 className="font-display font-extrabold text-lg text-navy">{a.title}</h2>
                 {a.description && <p className="text-ink-soft text-sm whitespace-pre-wrap">{a.description}</p>}
             </div>
             {body}
@@ -208,7 +209,12 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
 
 export default function CompetitorLive({ slug, initial, meId }: { slug: string; initial: CompetitorView; meId: string }) {
     const router = useRouter();
-    const { data, error, receivedAt, refresh } = usePoll<CompetitorResponse>(`/api/ctt-live/${slug}`, initial);
+    // The dashboard is only sent when it changes, so the last one received is kept here and the poll
+    // says which version this page already has.
+    const [board, setBoard] = useState<{ version: number; board: Board | null }>({ version: initial.board ? initial.boardVersion : 0, board: initial.board ?? null });
+    const { data, error, receivedAt, refresh } = usePoll<CompetitorResponse>(`/api/ctt-live/${slug}?board=${board.version}`, initial);
+    if (data.visible && data.board && data.boardVersion !== board.version) setBoard({ version: data.boardVersion, board: data.board });
+    else if (data.visible && data.boardVersion === 0 && board.board) setBoard({ version: 0, board: null });
     const tick = useNow();
     // The server's clock, so "Open for" is right even if this phone's clock is off.
     const now = tick + (data.visible ? data.serverNow - receivedAt : 0);
@@ -221,20 +227,6 @@ export default function CompetitorLive({ slug, initial, meId }: { slug: string; 
     const view = data.visible ? data : null;
     if (!view) return <div style={{ minHeight: "calc(100vh - 4rem)" }} />;
 
-    const header = (title: string, sub?: React.ReactNode) => (
-        <div className="flex items-start justify-between mb-8 flex-wrap gap-4">
-            <div>
-                <div className="mb-4">
-                    <Link href="/ctt/live" className="text-sm text-sky-deep font-semibold underline underline-offset-2">← CTT Live</Link>
-                </div>
-                <span className="eyebrow text-pink-deep mb-2">{view.gameName} · {view.runName}</span>
-                <h1 className="font-display font-extrabold text-2xl text-navy">{title}</h1>
-                {sub && <p className="text-ink-soft text-sm mt-2">{sub}</p>}
-            </div>
-            <LiveDot ok={!error} />
-        </div>
-    );
-
     const team = view.team;
     const members = team.members.map((m, i) => (
         <span key={m.id}>
@@ -242,49 +234,75 @@ export default function CompetitorLive({ slug, initial, meId }: { slug: string; 
             {m.id === meId ? <strong className="text-navy font-semibold">{m.name}</strong> : m.name}
         </span>
     ));
+    const b = board.board;
+
+    const auction = view.current ? (
+        <CurrentAuction view={view} slug={slug} now={now} onSubmitted={refresh} />
+    ) : (
+        <div className="bg-white border border-line px-3 py-2 flex items-baseline gap-x-3 flex-wrap">
+            <span className="eyebrow" style={{ fontSize: "0.68rem" }}>Auction</span>
+            <span className="text-navy font-semibold text-sm">No auction open.</span>
+            <span className="text-ink-soft text-xs">One appears here automatically when organizers open it.</span>
+        </div>
+    );
 
     return (
-        <div className="portal-shell">
-            {header(team.name, members)}
-            <div className="flex flex-col gap-10" style={{ maxWidth: 560 }}>
-                <section>
-                    <h2 className="eyebrow mb-3 block">Auction</h2>
-                    {view.current ? (
-                        <CurrentAuction view={view} slug={slug} now={now} onSubmitted={refresh} />
-                    ) : (
-                        <Card>
-                            <span className="tag tag-sky w-fit">Game in progress</span>
-                            <p className="font-display font-extrabold text-navy text-xl">Game in progress…</p>
-                            <p className="text-ink-soft text-sm">
-                                When organizers open an auction it appears here automatically. Keep this page open.
-                            </p>
-                        </Card>
-                    )}
-                    {view.current?.status === "published" && (
-                        <p className="text-ink-faint text-xs font-mono mt-3">The next auction will appear here automatically.</p>
-                    )}
-                </section>
+        // The whole width of the screen, so most of the dashboard fits without scrolling.
+        <div className="mx-auto" style={{ maxWidth: 1800, padding: "1rem 1.25rem 3rem" }}>
+            <div className="flex items-center gap-x-4 gap-y-1 flex-wrap mb-3">
+                <Link href="/ctt/live" className="text-sm text-sky-deep font-semibold underline underline-offset-2">← CTT Live</Link>
+                <span className="eyebrow text-pink-deep" style={{ fontSize: "0.68rem" }}>{view.gameName} · {view.runName}</span>
+                <h1 className="font-display font-extrabold text-xl text-navy">{team.name}</h1>
+                <span className="text-ink-soft text-sm">{members}</span>
+                <span className="ml-auto"><LiveDot ok={!error} /></span>
+            </div>
 
-                {view.history.length > 0 && (
-                    <section>
-                        <h2 className="eyebrow mb-3 block">Earlier auctions</h2>
-                        <div className="flex flex-col gap-4">
-                            {view.history.map((h) => (
-                                <Card key={h.id}>
-                                    <div className="flex items-center justify-between gap-3 flex-wrap">
-                                        <h3 className="font-display font-bold text-navy">{h.title}</h3>
-                                        {h.rank ? (
-                                            <span className="tag tag-lime">{ordinal(h.rank)} · paid {h.amount}</span>
-                                        ) : (
-                                            <span className="tag tag-outline">{h.amount !== null ? `Bid ${h.amount} · not in top` : "No bid"}</span>
-                                        )}
-                                    </div>
-                                    {h.message && <p className="text-navy text-sm font-semibold whitespace-pre-wrap">{h.message}</p>}
-                                </Card>
-                            ))}
+            <div className="grid gap-3 items-start lg:grid-cols-[minmax(0,1fr)_340px]">
+                <div className="min-w-0 flex flex-col gap-3">
+                    {b && (
+                        <div className="lg:hidden">
+                            <RoundClock board={b} now={now} />
                         </div>
-                    </section>
-                )}
+                    )}
+                    {auction}
+                    {b ? (
+                        <DashboardSections board={b} privateInfo={view.privateInfo ?? []} />
+                    ) : (
+                        <Box title="Dashboard">
+                            <p className="text-ink-soft text-sm py-1">
+                                What your team knows about the game will appear here when the organizers start the round, and it updates by itself.
+                            </p>
+                        </Box>
+                    )}
+                </div>
+
+                <aside className="min-w-0 lg:sticky lg:top-3 lg:overflow-y-auto" style={{ maxHeight: "calc(100vh - 1.5rem)" }}>
+                    {b && (
+                        <div className="hidden lg:block" style={{ marginBottom: "0.75rem" }}>
+                            <RoundClock board={b} now={now} />
+                        </div>
+                    )}
+                    {b && (
+                        <Box title="Updates · newest first">
+                            <UpdatesFeed board={b} />
+                        </Box>
+                    )}
+                    {view.history.length > 0 && (
+                        <Box title="Earlier auctions">
+                            {view.history.map((h) => (
+                                <div key={h.id} className="py-1.5 border-t border-line first:border-t-0">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-navy font-semibold text-sm">{h.title}</span>
+                                        <span className="font-mono text-xs text-ink-faint flex-none">
+                                            {h.rank ? `${ordinal(h.rank)} · paid ${h.amount}` : h.amount !== null ? `Bid ${h.amount} · not top` : "No bid"}
+                                        </span>
+                                    </div>
+                                    {h.message && <p className="text-navy text-xs font-semibold whitespace-pre-wrap">{h.message}</p>}
+                                </div>
+                            ))}
+                        </Box>
+                    )}
+                </aside>
             </div>
         </div>
     );

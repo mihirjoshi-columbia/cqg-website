@@ -154,6 +154,7 @@ async function startRun(ctx: Ctx, p: Payload): Promise<ActionResult> {
                 min_bid: a.min_bid,
                 max_bid: a.max_bid,
                 rank_messages: a.rank_messages,
+                board_key: a.board_key,
             }));
             if (rows.length) {
                 const { error: copyError } = await insertRows(ctx.admin, "ctt_live_auctions", rows);
@@ -278,6 +279,7 @@ interface AuctionInput {
     minBid: number;
     maxBid: number;
     rankMessages: string[];
+    boardKey: string | null;
 }
 
 function readInput(raw: unknown): AuctionInput | string {
@@ -289,6 +291,7 @@ function readInput(raw: unknown): AuctionInput | string {
         minBid: Number(x.minBid),
         maxBid: Number(x.maxBid),
         rankMessages: Array.isArray(x.rankMessages) ? x.rankMessages.map((m) => str(m)) : [],
+        boardKey: str(x.boardKey).trim().slice(0, 60) || null,
     };
     if (!input.title) return "Give the auction a name.";
     if (!Number.isInteger(input.winners) || input.winners < 1 || input.winners > 20) return "Winners must be a whole number from 1 to 20.";
@@ -316,6 +319,7 @@ async function saveAuction(ctx: Ctx, p: Payload): Promise<ActionResult> {
         min_bid: input.minBid,
         max_bid: input.maxBid,
         rank_messages: input.rankMessages,
+        board_key: input.boardKey,
         ...(start ? { status: "open" as const, opened_at: nowIso() } : {}),
     };
 

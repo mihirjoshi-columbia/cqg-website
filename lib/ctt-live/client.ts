@@ -1,15 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // Polls a JSON endpoint every `ms` (default 2s) and at once when the tab becomes visible again.
-// Pauses while the tab is hidden, so phones in pockets don't keep polling.
+// Pauses while the tab is hidden, so phones in pockets don't keep polling. A poll never starts while
+// the previous one is still waiting, so a slow connection doesn't pile requests up.
 export function usePoll<T>(url: string, initial: T, ms = 2000) {
     const [data, setData] = useState<T>(initial);
     const [error, setError] = useState(false);
     const [receivedAt, setReceivedAt] = useState(() => Date.now());
+    const inFlight = useRef(false);
 
     const refresh = useCallback(async () => {
+        if (inFlight.current) return;
+        inFlight.current = true;
         try {
             const res = await fetch(url, { cache: "no-store" });
             if (!res.ok && res.status >= 500) throw new Error(String(res.status));
@@ -18,19 +22,26 @@ export function usePoll<T>(url: string, initial: T, ms = 2000) {
             setReceivedAt(Date.now());
         } catch {
             setError(true);
+        } finally {
+            inFlight.current = false;
         }
     }, [url]);
 
     useEffect(() => {
-        const id = setInterval(() => {
-            if (document.visibilityState === "visible") refresh();
-        }, ms);
+        let id: ReturnType<typeof setTimeout>;
+        let stopped = false;
+        const tick = async () => {
+            if (document.visibilityState === "visible") await refresh();
+            if (!stopped) id = setTimeout(tick, ms);
+        };
+        id = setTimeout(tick, ms);
         const onVisible = () => {
             if (document.visibilityState === "visible") refresh();
         };
         document.addEventListener("visibilitychange", onVisible);
         return () => {
-            clearInterval(id);
+            stopped = true;
+            clearTimeout(id);
             document.removeEventListener("visibilitychange", onVisible);
         };
     }, [ms, refresh]);

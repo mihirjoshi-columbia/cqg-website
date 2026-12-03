@@ -30,11 +30,26 @@ interface FormValues {
     minBid: number;
     maxBid: number;
     rankMessages: string[];
+    boardKey: string | null;
 }
 
-const EMPTY: FormValues = { id: null, title: "", description: "", winners: 5, minBid: 1, maxBid: 30, rankMessages: ["", "", "", "", ""] };
+const EMPTY: FormValues = { id: null, title: "", description: "", winners: 5, minBid: 1, maxBid: 30, rankMessages: ["", "", "", "", ""], boardKey: null };
 
-function AuctionForm({ gameId, initial, anotherOpen, onDone }: { gameId: string; initial: FormValues; anotherOpen: boolean; onDone: (note: string) => void }) {
+type RowOption = { key: string; label: string };
+
+function AuctionForm({
+    gameId,
+    initial,
+    anotherOpen,
+    rowOptions,
+    onDone,
+}: {
+    gameId: string;
+    initial: FormValues;
+    anotherOpen: boolean;
+    rowOptions: RowOption[];
+    onDone: (note: string) => void;
+}) {
     const [v, setV] = useState<FormValues>(initial);
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
@@ -90,6 +105,22 @@ function AuctionForm({ gameId, initial, anotherOpen, onDone }: { gameId: string;
                     <label className="field-label" htmlFor="a_max">Max bid</label>
                     <input id="a_max" className="field-input" type="number" min={0} value={v.maxBid} onChange={(e) => setV({ ...v, maxBid: parseInt(e.target.value, 10) || 0 })} />
                 </div>
+            </div>
+
+            <div className="field">
+                <label className="field-label" htmlFor="a_row">Dashboard row (optional)</label>
+                <select id="a_row" className="field-input" value={v.boardKey ?? ""} onChange={(e) => setV({ ...v, boardKey: e.target.value || null })}>
+                    <option value="">None</option>
+                    {rowOptions.map((o) => (
+                        <option key={o.key} value={o.key}>{o.label}</option>
+                    ))}
+                    {v.boardKey && !rowOptions.some((o) => o.key === v.boardKey) && <option value={v.boardKey}>{v.boardKey} (not on the dashboard)</option>}
+                </select>
+                <span className="field-hint">
+                    {rowOptions.length
+                        ? "Winners see their message in this row of their dashboard, and while this is a draft the host console fills in the rank messages from its realization."
+                        : "Rows appear here once the host console has published the dashboard for this run (its Publish now button)."}
+                </span>
             </div>
 
             <div className="flex flex-col gap-3 border-t border-line pt-3">
@@ -410,6 +441,9 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
     const latest = latestLiveAuction(state.auctions);
     const current = open ?? (latest && latest.status !== "draft" ? latest : null);
     const drafts = state.auctions.filter((a) => a.status === "draft").sort((x, y) => x.createdAt - y.createdAt);
+    // The current run's dashboard rows that an auction's information can belong to.
+    const rowOptions = state.boards[0]?.auctionRows ?? [];
+    const rowLabel = (key: string | null) => (key ? rowOptions.find((o) => o.key === key)?.label ?? key : null);
     const history = state.auctions
         .filter((a) => a.status === "published" && a.id !== current?.id)
         .sort((x, y) => (y.publishedAt ?? 0) - (x.publishedAt ?? 0));
@@ -456,7 +490,10 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
                                     const filled = d.rankMessages.filter((m) => m.trim()).length;
                                     return (
                                         <tr key={d.id}>
-                                            <td className="font-semibold text-navy">{d.title}</td>
+                                            <td>
+                                                <span className="font-semibold text-navy">{d.title}</span>
+                                                {d.boardKey && <span className="block text-xs text-ink-faint font-mono">Dashboard: {rowLabel(d.boardKey)}</span>}
+                                            </td>
                                             <td>{d.winners}</td>
                                             <td className="font-mono text-xs">{d.minBid}–{d.maxBid}</td>
                                             <td><span className={`tag ${filled === d.winners ? "tag-lime" : "tag-outline"}`}>{filled}/{d.winners}</span></td>
@@ -465,7 +502,7 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
                                                     <button type="button" onClick={() => startDraft(d)} disabled={Boolean(open)} className="btn-cqg btn-pink btn-sm" title={open ? "Close the open auction first" : undefined}>
                                                         Start
                                                     </button>
-                                                    <button type="button" onClick={() => setForm({ id: d.id, title: d.title, description: d.description, winners: d.winners, minBid: d.minBid, maxBid: d.maxBid, rankMessages: d.rankMessages })} className="text-sm text-sky-deep font-semibold underline underline-offset-2">
+                                                    <button type="button" onClick={() => setForm({ id: d.id, title: d.title, description: d.description, winners: d.winners, minBid: d.minBid, maxBid: d.maxBid, rankMessages: d.rankMessages, boardKey: d.boardKey })} className="text-sm text-sky-deep font-semibold underline underline-offset-2">
                                                         Edit
                                                     </button>
                                                     <button type="button" onClick={() => removeDraft(d)} className="text-sm font-semibold underline underline-offset-2" style={{ color: "#C23B4A" }}>
@@ -514,6 +551,7 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
                     gameId={gameId}
                     initial={form}
                     anotherOpen={Boolean(open)}
+                    rowOptions={rowOptions}
                     onDone={(n) => {
                         setForm({ ...EMPTY });
                         setNote(n || null);

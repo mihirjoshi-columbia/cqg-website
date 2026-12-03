@@ -8,6 +8,7 @@ import type {
     CttLiveAuction,
     CttLiveAward,
     CttLiveBid,
+    CttLiveBoard,
     CttLiveGame,
     CttLiveHostConsole,
     CttLiveRun,
@@ -15,7 +16,7 @@ import type {
     CttLiveTeamMember,
     Database,
 } from "@/lib/supabase/types";
-import type { CompetitorResponse, Game, HostConsoleInfo, HubGame, Person, State } from "./types";
+import type { Board, BoardInfo, CompetitorResponse, Game, HostConsoleInfo, HubGame, Person, State } from "./types";
 
 type Admin = SupabaseClient<Database>;
 
@@ -144,10 +145,10 @@ export async function loadAdminState(admin: Admin, opts: { gameId: string | null
     const runs = runRows ?? [];
     const runIds = runs.map((r) => r.id);
     if (!runIds.length) {
-        return { games, runs: [], people: opts.directory ? await loadDirectory(admin) : [], teams: [], auctions: [], bids: [], awards: [] };
+        return { games, runs: [], people: opts.directory ? await loadDirectory(admin) : [], teams: [], auctions: [], bids: [], awards: [], boards: [] };
     }
 
-    const [teamRes, memberRes, auctionRes] = await Promise.all([
+    const [teamRes, memberRes, auctionRes, boardRes] = await Promise.all([
         admin.from("ctt_live_teams").select("*").in("run_id", runIds).overrideTypes<CttLiveTeam[], { merge: false }>(),
         admin
             .from("ctt_live_team_members")
@@ -156,8 +157,9 @@ export async function loadAdminState(admin: Admin, opts: { gameId: string | null
             .order("added_at")
             .overrideTypes<CttLiveTeamMember[], { merge: false }>(),
         admin.from("ctt_live_auctions").select("*").in("run_id", runIds).order("created_at").overrideTypes<CttLiveAuction[], { merge: false }>(),
+        admin.from("ctt_live_boards").select("*").in("run_id", runIds).overrideTypes<CttLiveBoard[], { merge: false }>(),
     ]);
-    for (const r of [teamRes, memberRes, auctionRes]) if (r.error) throw r.error;
+    for (const r of [teamRes, memberRes, auctionRes, boardRes]) if (r.error) throw r.error;
     const teamRows = teamRes.data ?? [];
     const memberRows = memberRes.data ?? [];
     const auctionRows = auctionRes.data ?? [];
@@ -216,6 +218,7 @@ export async function loadAdminState(admin: Admin, opts: { gameId: string | null
             minBid: a.min_bid,
             maxBid: a.max_bid,
             rankMessages: a.rank_messages ?? [],
+            boardKey: a.board_key ?? null,
             status: a.status,
             createdAt: msNow(a.created_at),
             openedAt: ms(a.opened_at),
@@ -241,6 +244,17 @@ export async function loadAdminState(admin: Admin, opts: { gameId: string | null
             editedAt: ms(w.edited_at),
             firstSeenAt: ms(w.first_seen_at),
         })),
+        boards: (boardRes.data ?? []).map(toBoardInfo),
+    };
+}
+
+function toBoardInfo(row: CttLiveBoard): BoardInfo {
+    const board = row.board as unknown as Board;
+    return {
+        runId: row.run_id,
+        updatedAt: msNow(row.updated_at),
+        clock: board.clock,
+        auctionRows: board.sections.flatMap((sec) => sec.rows.filter((r) => r.auction).map((r) => ({ key: r.key, label: r.label }))),
     };
 }
 
@@ -253,8 +267,9 @@ export async function loadHub(admin: Admin, userId: string): Promise<HubGame[]> 
     return (data as unknown as HubGame[]) ?? [];
 }
 
-export async function loadCompetitorView(admin: Admin, userId: string, slug: string): Promise<CompetitorResponse> {
-    const { data, error } = await callRpc(admin, "ctt_live_competitor_view", { p_user_id: userId, p_slug: slug });
+// `boardSince` is the dashboard version the caller already has; the board is only sent when newer.
+export async function loadCompetitorView(admin: Admin, userId: string, slug: string, boardSince: number | null = null): Promise<CompetitorResponse> {
+    const { data, error } = await callRpc(admin, "ctt_live_competitor_view_v2", { p_user_id: userId, p_slug: slug, p_board_since: boardSince });
     if (error) throw error;
     return (data as unknown as CompetitorResponse) ?? { visible: false };
 }

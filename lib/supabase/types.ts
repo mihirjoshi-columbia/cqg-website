@@ -162,6 +162,13 @@ export interface CttLiveHostConsole {
     updated_by: string | null;
 }
 
+export interface CttLiveBoard {
+    run_id: string;
+    board: Json;
+    updated_at: string;
+    updated_by: string | null;
+}
+
 export interface CttLiveRun {
     id: string;
     game_id: string;
@@ -200,6 +207,7 @@ export interface CttLiveAuction {
     min_bid: number;
     max_bid: number;
     rank_messages: string[];
+    board_key: string | null;
     status: CttLiveAuctionStatus;
     created_at: string;
     opened_at: string | null;
@@ -430,6 +438,12 @@ export interface Database {
                 Update: Partial<Omit<CttLiveHostConsole, "game_id">>;
                 Relationships: [];
             };
+            ctt_live_boards: {
+                Row: CttLiveBoard;
+                Insert: Pick<CttLiveBoard, "run_id" | "board"> & Partial<Pick<CttLiveBoard, "updated_at" | "updated_by">>;
+                Update: Partial<Omit<CttLiveBoard, "run_id">>;
+                Relationships: [];
+            };
             ctt_live_runs: {
                 Row: CttLiveRun;
                 Insert: Pick<CttLiveRun, "game_id" | "name" | "kind"> & Partial<Pick<CttLiveRun, "created_by">>;
@@ -452,7 +466,7 @@ export interface Database {
             ctt_live_auctions: {
                 Row: CttLiveAuction;
                 Insert: Pick<CttLiveAuction, "run_id" | "title" | "description" | "winners" | "min_bid" | "max_bid" | "rank_messages"> &
-                    Partial<Pick<CttLiveAuction, "status" | "opened_at">>;
+                    Partial<Pick<CttLiveAuction, "status" | "opened_at" | "board_key">>;
                 Update: Partial<CttLiveAuction>;
                 Relationships: [];
             };
@@ -592,6 +606,10 @@ export interface Database {
             };
             ctt_live_competitor_view: {
                 Args: { p_user_id: string; p_slug: string };
+                Returns: Json;
+            };
+            ctt_live_competitor_view_v2: {
+                Args: { p_user_id: string; p_slug: string; p_board_since: number | null };
                 Returns: Json;
             };
             respond_ctt_offer: {

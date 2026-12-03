@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import LiveRefresh from "../cp/LiveRefresh";
 import type { Game, HostConsoleInfo, State } from "@/lib/ctt-live/types";
 import AuctionsPanel from "./AuctionsPanel";
 import TeamsPanel from "./TeamsPanel";
@@ -19,19 +20,19 @@ const SUBTABS = [
 ] as const;
 
 // One game's admin screen, e.g. /portal/admin/ctt-live/<game-slug>. `state` holds this game's
-// runs only; the server page reloads it every 2 seconds (LiveRefresh) and after every action, except on
+// runs only; the server page reloads it every few seconds (LiveRefresh) and after every action, except on
 // the Host console tab, which isn't refreshed so its frame isn't disturbed.
 export default function AdminLive({
     game,
     tab,
     state,
-    live,
+    refreshSeconds,
     hostConsole,
 }: {
     game: Game;
     tab: string;
     state: State;
-    live: React.ReactNode;
+    refreshSeconds: number | null;
     hostConsole: HostConsoleInfo | null;
 }) {
     const router = useRouter();
@@ -40,7 +41,12 @@ export default function AdminLive({
     const base = `/portal/admin/ctt-live/${game.slug}`;
     // The panels only ever see the current run's teams and auctions.
     const scoped: State | null = run
-        ? { ...state, teams: state.teams.filter((t) => t.runId === run.id), auctions: state.auctions.filter((a) => a.runId === run.id) }
+        ? {
+              ...state,
+              teams: state.teams.filter((t) => t.runId === run.id),
+              auctions: state.auctions.filter((a) => a.runId === run.id),
+              boards: state.boards.filter((b) => b.runId === run.id),
+          }
         : null;
     const archivedCount = state.runs.filter((r) => r.status === "archived").length;
 
@@ -61,10 +67,10 @@ export default function AdminLive({
                         </Link>
                     ))}
                 </div>
-                {live}
+                {refreshSeconds !== null && <LiveRefresh seconds={refreshSeconds} />}
             </div>
             {tab === "console" ? (
-                <HostConsolePanel game={game} info={hostConsole} refresh={refresh} />
+                <HostConsolePanel game={game} info={hostConsole} board={scoped?.boards[0] ?? null} hasRun={Boolean(run)} refresh={refresh} />
             ) : tab === "archived" ? (
                 <ArchivedRunsPanel state={state} />
             ) : !scoped ? (

@@ -53,6 +53,7 @@ export interface Auction {
     minBid: number;
     maxBid: number;
     rankMessages: string[]; // drafted ahead, one per rank 1..winners
+    boardKey: string | null; // the dashboard row its information belongs to
     status: AuctionStatus;
     createdAt: number;
     openedAt: number | null;
@@ -91,6 +92,52 @@ export interface State {
     auctions: Auction[];
     bids: Bid[];
     awards: Award[];
+    boards: BoardInfo[];
+}
+
+// ---------- Dashboard ----------
+// Published by the game's host console (see 0028_ctt_live_dashboard.sql). The code only knows this
+// shape; every word in it comes from the console, so no game details live in this public repo.
+
+export interface BoardRow {
+    key: string;
+    label: string;
+    value: string;
+    detail?: string;
+    updated?: number; // round minute this row last changed (absent = unchanged since the start)
+    auction?: boolean; // an auction's private information belongs to this row
+}
+
+export interface BoardSection {
+    title: string;
+    rows: BoardRow[];
+}
+
+export interface BoardFeedItem {
+    minute: number;
+    title: string;
+    detail?: string;
+}
+
+export interface BoardClock {
+    state: "before" | "running" | "paused" | "over";
+    elapsed: number; // seconds of round time at `at`
+    duration: number; // seconds
+    at: number; // server time (ms) the elapsed value was taken at
+}
+
+export interface Board {
+    clock: BoardClock;
+    sections: BoardSection[];
+    feed: BoardFeedItem[];
+}
+
+// What admins see about a run's dashboard.
+export interface BoardInfo {
+    runId: string;
+    updatedAt: number;
+    clock: BoardClock;
+    auctionRows: { key: string; label: string }[];
 }
 
 // The competitor's CTT Live hub: only the games they can see right now. Empty = the hub is a 404.
@@ -132,6 +179,10 @@ export interface CompetitorView {
         rank: number | null;
         message: string | null;
     }[];
+    // The dashboard: `board` is left out when the caller already has version `boardVersion`.
+    boardVersion: number; // 0 = nothing published yet
+    board?: Board;
+    privateInfo: { boardKey: string | null; title: string; rank: number; message: string }[];
 }
 
 // The uploaded host console of a game, without its HTML (served separately, to admins only).
