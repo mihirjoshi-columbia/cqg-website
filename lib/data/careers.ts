@@ -18,6 +18,13 @@ export const internshipByName: Record<string, string> = {
     "Steven Spasov": "Jane Street",
     "Julia Ding": "Google",
     "Victor Robila": "Bridgewater",
+    "Alexandra Duan": "IMC",
+    "Dylan Sparrow": "Belvedere Trading",
+    "Sindhu Chalasani": "Google",
+    "Siddharth Rout": "Palantir",
+    "Ryan Kim": "Optiver",
+    "Sophia Tang": "Akuna Capital",
+    "Keona Tang": "Google",
 };
 
 export const fullTimeByName: Record<string, string> = {

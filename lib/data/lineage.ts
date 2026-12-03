@@ -67,6 +67,15 @@ export const bigLittlePairs: { little: string; bigs: string[] }[] = [
     { little: "Lisa Liu", bigs: ["Shriya Mahakala"] },
 ];
 
+// Siblings: family heads who share a big that isn't on the chart. Each group's families are
+// drawn side by side, joined by a dashed bracket. A family joins a group if any of its heads
+// is listed (so co-big pairs stay together).
+export const siblingGroups: string[][] = [
+    ["Harris Chen", "Johnathan Mo", "Leo Sun"],
+    ["Case Schemmer", "Julia Ding", "Shobini Iyer", "Shriya Mahakala"],
+    ["Ben Proothi", "Kshitig Seth"],
+];
+
 const linkedinByName = new Map(
     [...currentMembers, ...seniorAdvisors, ...seniorMembers2627, ...exec2025, ...newUnderclassmen2627].map(
         (p) => [p.name, "linkedin" in p ? p.linkedin : undefined] as const
@@ -143,3 +152,18 @@ export const lineageFamilies: LineageFamily[] = roots
 
 /** Every node below a family's heads. */
 export const descendants = (nodes: LineageNode[]): LineageNode[] => nodes.flatMap((n) => [n, ...descendants(n.littles)]);
+
+/**
+ * What the graph draws, in A-Z order by first head: a lone family is a group of one;
+ * sibling families share a group, also A-Z.
+ */
+export const lineageGroups: LineageFamily[][] = (() => {
+    const groupOf = (f: LineageFamily) => siblingGroups.findIndex((g) => f.heads.some((h) => g.includes(h.name)));
+    const groups = new Map<string, LineageFamily[]>();
+    for (const family of lineageFamilies) {
+        const i = groupOf(family);
+        const key = i === -1 ? `family:${family.heads[0].name}` : `siblings:${i}`;
+        groups.set(key, [...(groups.get(key) ?? []), family]);
+    }
+    return [...groups.values()];
+})();
