@@ -44,3 +44,8 @@ next-env.d.ts
 # one-off import scripts write credentials / PII here -- never commit
 scripts/*-output.csv
 scripts/resume-manifest.json
+
+# CTT admin data (applicant PII: rollbacks, send logs, exports, rosters) -- never commit
+/ctt-*.json
+/ctt-*.xlsx
+/*CTT*.xlsx
