@@ -4,14 +4,14 @@ import ExecBoard from "@/components/team/ExecBoard";
 import TeamList from "@/components/team/TeamList";
 import FirmsCollage from "@/components/placements/FirmsCollage";
 import CareerTreemap from "@/components/placements/CareerTreemap";
-import { currentMembers, seniorAdvisors, seniorMembers2627, exec2025 } from "@/lib/data/members";
+import { currentMembers, seniorAdvisors, seniorMembers2627, exec2025, newUnderclassmen2627 } from "@/lib/data/members";
 import { withCareer } from "@/lib/data/careers";
 import { pastBoards, type PastBoard } from "@/lib/data/past-boards";
 import { execBoard2026 } from "@/lib/data/exec-board-2026";
 import { firstYearByName, markFirstYear } from "@/lib/first-year";
 
 // Continuing from the 2025-26 underclassmen into 2026-27 as underclassmen.
-// (Dylan Fei, Dylan Sparrow, Shreyas Singh, Sindhu Chalasani, Alexandra Duan and Harry Zhang moved up to 2026-27 Senior Members; Olivia Huang is not continuing. The 2026 executive board is listed only in its own section, not here.)
+// (Dylan Fei, Dylan Sparrow, Shreyas Singh, Sindhu Chalasani, Alexandra Duan, Harry Zhang and Solon Sun moved up to 2026-27 Senior Members; Olivia Huang is not continuing. The 2026 executive board is listed only in its own section, not here.)
 const underclassmen2627Names = [
     "Michelle Zhou",
     "Zachary Jeon",
@@ -25,26 +25,6 @@ const underclassmen2627Names = [
     "Ryan Kim",
     "Lisa Liu",
 ];
-const newUnderclassmen2627 = [
-    { name: "Ana-Maria Petcu", linkedin: "https://www.linkedin.com/in/anapetcu" },
-    { name: "Carlos Sarkis", linkedin: "https://www.linkedin.com/in/carlossarkis" },
-    { name: "Emily Jo", linkedin: "https://www.linkedin.com/in/emily-jo-b41565265" },
-    { name: "Ethan Lu" },
-    { name: "Jason Xiao", linkedin: "https://www.linkedin.com/in/yuhao7xiao" },
-    { name: "Kevin Dong" },
-    { name: "Leandro Zhang", linkedin: "https://www.linkedin.com/in/leandro-zhang-8b3373348" },
-    { name: "Luke Meng", linkedin: "https://www.linkedin.com/in/luke-meng-00ab5531a" },
-    { name: "Michael Zhu" },
-    { name: "Nathan Zhang", linkedin: "https://www.linkedin.com/in/nathan-zhang-22217b368" },
-    { name: "Petewat Chaoha", linkedin: "https://www.linkedin.com/in/petewat-chaoha-9849b8343" },
-    { name: "Ryan Shanbhag", linkedin: "https://www.linkedin.com/in/ryan-shanbhag-11490a207" },
-    { name: "Sasha Martynov", linkedin: "https://www.linkedin.com/in/aleksandr-martynov-2b696a428" },
-    { name: "Sidharth Sharma", linkedin: "https://www.linkedin.com/in/sidharth-sharma-38134a2aa" },
-    { name: "Sophia Tang", linkedin: "https://www.linkedin.com/in/tang-sophia" },
-    { name: "Tanish Sonone", linkedin: "https://www.linkedin.com/in/tanishsonone" },
-    { name: "Warren Fu", linkedin: "https://www.linkedin.com/in/warren-fu-2554a6267" },
-];
-
 const underclassmen2627 = [
     ...currentMembers.filter((m) => underclassmen2627Names.includes(m.name)),
     ...newUnderclassmen2627,

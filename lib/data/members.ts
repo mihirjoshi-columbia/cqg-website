@@ -24,6 +24,7 @@ export const currentMembers = [
     { name: "Alexandra Duan", linkedin: "https://www.linkedin.com/in/alexandra-duan/" },
     { name: "Ryan Kim", linkedin: "https://www.linkedin.com/in/ryjikim/" },
     { name: "Frank Liang", linkedin: "https://www.linkedin.com/in/jia-hao-liang-647144349/" },
+    { name: "Solon Sun", linkedin: "https://www.linkedin.com/in/solon-sun-259403392/" },
 ];
 
 export const seniorAdvisors = [
@@ -68,4 +69,26 @@ export const seniorMembers2627 = [
     { name: "Harry Zhang", linkedin: "https://www.linkedin.com/in/jinghe-zhang/" },
     { name: "Julia Ding", linkedin: "https://www.linkedin.com/in/julialding/" },
     { name: "Kevin Lu", linkedin: "https://www.linkedin.com/in/kevin-lu7/" },
+    { name: "Solon Sun", linkedin: "https://www.linkedin.com/in/solon-sun-259403392/" },
+];
+
+// New underclassmen joining in 2026-27.
+export const newUnderclassmen2627 = [
+    { name: "Ana-Maria Petcu", linkedin: "https://www.linkedin.com/in/anapetcu" },
+    { name: "Carlos Sarkis", linkedin: "https://www.linkedin.com/in/carlossarkis" },
+    { name: "Emily Jo", linkedin: "https://www.linkedin.com/in/emily-jo-b41565265" },
+    { name: "Ethan Lu", linkedin: "https://www.linkedin.com/in/ethan-lu-224271276/" },
+    { name: "Jason Xiao", linkedin: "https://www.linkedin.com/in/yuhao7xiao" },
+    { name: "Kevin Dong" },
+    { name: "Leandro Zhang", linkedin: "https://www.linkedin.com/in/leandro-zhang-8b3373348" },
+    { name: "Luke Meng", linkedin: "https://www.linkedin.com/in/luke-meng-00ab5531a" },
+    { name: "Michael Zhu", linkedin: "https://www.linkedin.com/in/michael-zhu-1a5978405/" },
+    { name: "Nathan Zhang", linkedin: "https://www.linkedin.com/in/nathan-zhang-22217b368" },
+    { name: "Petewat Chaoha", linkedin: "https://www.linkedin.com/in/petewat-chaoha-9849b8343" },
+    { name: "Ryan Shanbhag", linkedin: "https://www.linkedin.com/in/ryan-shanbhag-11490a207" },
+    { name: "Sasha Martynov", linkedin: "https://www.linkedin.com/in/aleksandr-martynov-2b696a428" },
+    { name: "Sidharth Sharma", linkedin: "https://www.linkedin.com/in/sidharth-sharma-38134a2aa" },
+    { name: "Sophia Tang", linkedin: "https://www.linkedin.com/in/tang-sophia" },
+    { name: "Tanish Sonone", linkedin: "https://www.linkedin.com/in/tanishsonone" },
+    { name: "Warren Fu", linkedin: "https://www.linkedin.com/in/warren-fu-2554a6267" },
 ];

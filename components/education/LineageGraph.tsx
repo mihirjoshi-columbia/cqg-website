@@ -1,11 +1,24 @@
 import CareerLines from "@/components/team/CareerLines";
 import { careerLineCount } from "@/lib/data/careers";
-import { lineageFamilies, type LineageFamily, type LineagePerson } from "@/lib/data/lineage";
+import { descendants, lineageFamilies, type LineageFamily, type LineageNode, type LineagePerson } from "@/lib/data/lineage";
 
-function Name({ person, className, lines = 0 }: { person: LineagePerson; className: string; lines?: number }) {
+function Name({
+    person,
+    className,
+    lines = 0,
+    coBigs = [],
+}: {
+    person: LineagePerson;
+    className: string;
+    lines?: number;
+    coBigs?: string[];
+}) {
     const content = (
         <>
-            <span>{person.name}</span>
+            <span>
+                {person.name}
+                {coBigs.length > 0 && <span className="lineage-cobig"> + {coBigs.join(", ")}</span>}
+            </span>
             <CareerLines career={person} />
         </>
     );
@@ -23,18 +36,34 @@ function Name({ person, className, lines = 0 }: { person: LineagePerson; classNa
     );
 }
 
+function Littles({ nodes, lines }: { nodes: LineageNode[]; lines: number }) {
+    if (nodes.length === 0) return null;
+    return (
+        <ul className="lineage-littles">
+            {nodes.map((node) => (
+                <li key={node.person.name}>
+                    <div className="lineage-node">
+                        <Name
+                            person={node.person}
+                            className={node.secondBig ? "lineage-little lineage-second" : "lineage-little"}
+                            lines={lines}
+                            coBigs={node.coBigs}
+                        />
+                        {node.secondBig && <span className="lineage-note">2nd big</span>}
+                    </div>
+                    <Littles nodes={node.littles} lines={lines} />
+                </li>
+            ))}
+        </ul>
+    );
+}
+
 function Family({ family }: { family: LineageFamily }) {
-    const lines = Math.max(0, ...family.littles.map(careerLineCount));
+    const lines = Math.max(0, ...descendants(family.root).map((n) => careerLineCount(n.person)));
     return (
         <div className="lineage-family">
-            <Name person={family.big} className="lineage-big" />
-            <ul className="lineage-littles">
-                {family.littles.map((little) => (
-                    <li key={little.name}>
-                        <Name person={little} className="lineage-little" lines={lines} />
-                    </li>
-                ))}
-            </ul>
+            <Name person={family.root.person} className="lineage-big" />
+            <Littles nodes={family.root.littles} lines={lines} />
         </div>
     );
 }
@@ -43,7 +72,7 @@ export default function LineageGraph() {
     return (
         <div className="lineage-graph">
             {lineageFamilies.map((family) => (
-                <Family key={family.big.name} family={family} />
+                <Family key={family.root.person.name} family={family} />
             ))}
         </div>
     );

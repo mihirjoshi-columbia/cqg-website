@@ -896,10 +896,10 @@ h1, h2, h3, h4 {
 /* ============ Education: big/little lineage ============ */
 .lineage-graph {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13.5rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
   gap: 2.25rem 1.5rem;
 }
-.lineage-family { display: flex; flex-direction: column; align-items: flex-start; }
+.lineage-family { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .lineage-big {
   background: var(--navy);
   color: #fff;
@@ -910,32 +910,55 @@ h1, h2, h3, h4 {
   transition: background 0.15s ease, color 0.15s ease;
 }
 a.lineage-big:hover { background: var(--sky-deep, var(--navy)); }
+/* Each generation is an indented list. Connectors: every row draws an elbow plus the trunk
+   from above down to its own middle; every non-last row also continues the trunk past
+   itself (through its own littles) to the next sibling. */
 .lineage-littles {
   list-style: none;
   margin: 0 0 0 1.35rem;
   padding: 0.9rem 0 0;
-  border-left: 2px solid var(--navy);
   display: flex;
   flex-direction: column;
   gap: 0.6rem;
 }
-.lineage-littles li { position: relative; padding-left: 1.1rem; }
-.lineage-littles li::before {
+.lineage-littles > li { position: relative; padding-left: 1.1rem; }
+.lineage-littles > li:not(:last-child)::before {
   content: "";
   position: absolute;
   left: 0;
+  top: 0;
+  bottom: -0.6rem;
+  border-left: 2px solid var(--navy);
+}
+/* Connectors hang off the pill (not the row), so a co-big note that wraps below doesn't move them.
+   Offsets include the pill's 1px border. */
+.lineage-node { display: flex; align-items: center; flex-wrap: wrap; gap: 0.25rem 0.4rem; }
+.lineage-node > .lineage-little { position: relative; }
+.lineage-node > .lineage-little::before {
+  content: "";
+  position: absolute;
+  left: calc(-1.1rem - 1px);
   top: 50%;
   width: 0.9rem;
   border-top: 2px solid var(--navy);
 }
-.lineage-littles li:last-child::after {
+.lineage-node > .lineage-little::after {
   content: "";
   position: absolute;
-  left: -2px;
-  top: 50%;
-  bottom: -0.6rem;
-  border-left: 2px solid #fff;
+  left: calc(-1.1rem - 1px);
+  top: calc(-0.9rem - 1px);
+  height: calc(50% + 0.9rem + 1px);
+  border-left: 2px solid var(--navy);
 }
+.lineage-note {
+  font-family: var(--font-plex-mono), monospace;
+  font-size: 0.7rem;
+  color: var(--ink-soft, #5b6b82);
+  white-space: nowrap;
+}
+.lineage-cobig { font-size: 0.7rem; color: var(--ink-soft); }
+a.lineage-little:hover .lineage-cobig { color: inherit; }
+.lineage-little.lineage-second { border-style: dashed; border-color: var(--navy); }
 .lineage-little {
   display: inline-block;
   font-family: var(--font-plex-mono), monospace;
