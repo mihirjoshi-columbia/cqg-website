@@ -1,5 +1,5 @@
 // Who is looking at CTT Live. getClaims() verifies the session token locally when the project uses
-// asymmetric signing keys, so the ~160 phones polling every 2 seconds don't each call the auth server.
+// asymmetric signing keys, so the ~160 phones polling every second don't each call the auth server.
 
 import { createClient } from "@/lib/supabase/server";
 import type { PortalKind } from "./types";

@@ -5,7 +5,7 @@ import { loadCompetitorView } from "@/lib/ctt-live/server";
 
 export const dynamic = "force-dynamic";
 
-// Polled every ~2s by /ctt/live/<game>. Unless the caller's team is activated in the game's current
+// Polled every ~1s by /ctt/live/<game>. Unless the caller's team is activated in the game's current
 // run, the answer is only {visible:false}. ?board=<version> = the dashboard version the page already
 // has, so an unchanged dashboard isn't sent again.
 export async function GET(req: Request, { params }: { params: Promise<{ game: string }> }) {

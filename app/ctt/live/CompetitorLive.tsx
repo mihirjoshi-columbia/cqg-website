@@ -212,7 +212,7 @@ export default function CompetitorLive({ slug, initial, meId }: { slug: string; 
     // The dashboard is only sent when it changes, so the last one received is kept here and the poll
     // says which version this page already has.
     const [board, setBoard] = useState<{ version: number; board: Board | null }>({ version: initial.board ? initial.boardVersion : 0, board: initial.board ?? null });
-    const { data, error, receivedAt, refresh } = usePoll<CompetitorResponse>(`/api/ctt-live/${slug}?board=${board.version}`, initial);
+    const { data, error, receivedAt, refresh } = usePoll<CompetitorResponse>(`/api/ctt-live/${slug}?board=${board.version}`, initial, 1000);
     if (data.visible && data.board && data.boardVersion !== board.version) setBoard({ version: data.boardVersion, board: data.board });
     else if (data.visible && data.boardVersion === 0 && board.board) setBoard({ version: 0, board: null });
     const tick = useNow();

@@ -5,7 +5,7 @@ export async function middleware(request: NextRequest) {
     return await updateSession(request);
 }
 
-// /api/ctt-live is skipped: about 160 phones poll it every 2 seconds during the tournament, and its
+// /api/ctt-live is skipped: about 160 phones poll it every second during the tournament, and its
 // handlers verify (and refresh) the session themselves.
 export const config = {
     matcher: [
