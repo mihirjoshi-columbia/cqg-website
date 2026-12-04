@@ -10,6 +10,12 @@ from pokerbots import Bot, Call, Check, Fold, Raise
 from pokerbots.helpers import equity, pot_odds
 
 
+LIVE_PARAMETERS = {
+    "raise_equity": {"label": "Minimum equity to raise", "type": "number",
+                     "min": 0.50, "max": 0.95, "default": 0.65},
+}
+
+
 class MyBot(Bot):
     def __init__(self):
         # Anything stored on self survives across hands for the whole round.
@@ -31,7 +37,8 @@ class MyBot(Bot):
         opponents = max(1, len(state.active_opponents))
         eq = equity(state.hole, state.board, opponents, state.variant, iterations=200)
 
-        if state.can_raise and eq > 0.65:
+        threshold = state.parameters.get("raise_equity", LIVE_PARAMETERS["raise_equity"]["default"])
+        if state.can_raise and eq > threshold:
             half_pot = state.current_bet + state.pot // 2
             return Raise(min(max(half_pot, state.min_raise_to), state.max_raise_to))
         if state.can_check:

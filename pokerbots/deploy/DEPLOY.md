@@ -123,7 +123,7 @@ systemctl start pokerbots
 | | |
 |---|---|
 | Big screen | `https://pokerbots.columbiaquantgroup.com/tv` in full-screen Chrome (press F11 or ⌃⌘F) |
-| Admin console | `/admin`. Create teams there, and print or hand out each code as it appears, because each code is shown only once. If one gets lost, use **New team code**. |
+| Admin console | `/admin`. Create a team with one personal code per participant. Copy the codes when generated. To replace a lost code, revoke it and generate a new personal code. |
 | Teams | `https://pokerbots.columbiaquantgroup.com` → sign in with code → download starter kit → upload |
 
 Running each phase:

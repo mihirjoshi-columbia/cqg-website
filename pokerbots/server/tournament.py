@@ -30,6 +30,8 @@ from pokerbots.engine.variants import VARIANTS
 from pokerbots.runner import BotCounters, BotProcess, SandboxConfig
 
 from .db import DB
+from .markets import settle_closed_rounds
+from .parameters import defaults
 from .phases import Clock, Phase
 from .stats import TeamStats
 
@@ -58,6 +60,8 @@ class Entrant:
     restart_backoff: float = 1.0
     start_failed: bool = False
     table_no: int | None = None
+    parameter_revision: int | None = None
+    parameter_version: int | None = None
     counters: BotCounters = field(default_factory=BotCounters)
 
     @property
@@ -117,6 +121,22 @@ class Tournament:
     def active_version(self, team_id: str):
         return self.db.one("SELECT * FROM bot_versions WHERE team_id = ? AND status = 'active' "
                            "ORDER BY version_no DESC LIMIT 1", (team_id,))
+
+    def parameter_config(self, version_id: int | None) -> dict:
+        schema = self.db.get_kv(f"parameters:{version_id}", {}) if version_id else {}
+        row = self.db.one("SELECT * FROM parameter_revisions WHERE version_id = ? ORDER BY id DESC LIMIT 1",
+                          (version_id,)) if schema else None
+        return {"schema": schema, "revision": row["id"] if row else 0,
+                "values": json.loads(row["settings"]) if row else defaults(schema)}
+
+    def round_results(self) -> list[dict]:
+        return [dict(row) for row in self.db.query("""
+            SELECT phase_key, team_id, hands,
+                   stack - buyins AS pnl,
+                   RANK() OVER (PARTITION BY phase_key ORDER BY stack - buyins DESC) AS rank
+            FROM standings
+            ORDER BY phase_key, rank, team_id
+        """)]
 
     def prior_cumulative(self, exclude: str | None = None) -> dict[str, int]:
         """Sum of P&L over play phases other than `exclude` (the live one)."""
@@ -381,6 +401,9 @@ class Tournament:
 
     async def _run_table(self, t: TableState, phase: Phase, deadline: float) -> None:
         s = phase.settings
+        if s["prediction_market"] and phase.type == "play":
+            self.db.execute("INSERT OR IGNORE INTO markets (phase_key, table_no, threshold) VALUES (?,?,?)",
+                            (phase.key, t.no, 20 * s["big_blind"]))
         hand_cap = s["reseat_hands"] if phase.type != "final_table" else 10**9
         played = 0
         try:
@@ -422,11 +445,25 @@ class Tournament:
         t.seat_order = [e.team_id for e in seated]
         holes = {e.team_id: fmt_many(p.hole) for e, p in zip(seated, players)}
         seats = [e.proc if e.ready else None for e in seated]
-        for e in seated:
+        configs = [self.parameter_config(e.version_id if seat else None)
+                   for e, seat in zip(seated, seats)]
+        versions = {}
+        timings = {}
+
+        for e, seat, config in zip(seated, seats, configs):
             e.hands += 1
+            if seat:
+                e.parameter_revision = config["revision"]
+                e.parameter_version = e.version_id
+            versions[e.team_id] = {"version": e.version_no if seat else None,
+                                   "revision": config["revision"] if seat else None,
+                                   "parameters": config["values"]}
         result = await play_hand(hand, seats, time_limit=s["time_limit"],
                                  action_delay=s["action_delay"],
-                                 hand_numbers=[e.hands for e in seated])
+                                 hand_numbers=[e.hands for e in seated],
+                                 parameters=[config["values"] for config in configs],
+                                 decision_context=timings,
+                                 decision_seconds=s["decision_seconds"])
         t.hands_played += 1
         t.last_result = result
         t.button = (t.button + 1) % len(seated)
@@ -449,11 +486,16 @@ class Tournament:
             self._check_health(e, phase)
         self.db.insert_hand(hand_key, phase.key, t.no, variant.key, {
             "result": result, "holes": holes,
+            "versions": versions, "timings": timings, "big_blind": s["big_blind"],
             "discards": {e.team_id: (p.discarded is not None and fmt_many([p.discarded])[0]) or None
                          for e, p in zip(seated, hand.players)},
             "start_stacks": dict(zip(t.seat_order, start_stacks)),
             "button": hand.button, "table": t.no,
         }, deltas)
+        if s["prediction_market"] and phase.type == "play":
+            total_pot = sum(pot["amount"] for pot in result["pots"])
+            self.db.execute("UPDATE markets SET last_pot = ? WHERE phase_key = ? AND table_no = ?",
+                            (total_pot, phase.key, t.no))
         for e in seated:
             self.db.save_standing(phase.key, e)
 
@@ -473,6 +515,7 @@ class Tournament:
     async def _tick(self) -> None:
         clock = self.clock
         ran_out = clock.tick()
+        settle_closed_rounds(self.db, clock, self._play_task is not None and not self._play_task.done())
         phase = clock.phase
         if ran_out:
             self._stop_epoch = True
@@ -533,7 +576,7 @@ class Tournament:
         cum = self.cumulative()
         rows = []
         for tid, team in self.teams.items():
-            e = self.entrants.get(tid) if self.loaded_phase else None
+            e = self.entrants.get(tid) if self.loaded_phase == phase.key else None
             if team["disabled"] and e is None:
                 continue
             spark = [v for _, v in (e.series[-60:] if e else [])]
@@ -559,8 +602,16 @@ class Tournament:
             rows = in_final + rest
         else:
             rows.sort(key=lambda r: (r["cumulative"], r["pnl"] or 0), reverse=True)
+        round_rows = sorted((r for r in rows if r["pnl"] is not None),
+                            key=lambda r: r["pnl"], reverse=True)
+        round_rank = {}
+        for i, r in enumerate(round_rows):
+            if i == 0 or r["pnl"] != round_rows[i - 1]["pnl"]:
+                rank = i + 1
+            round_rank[r["team_id"]] = rank
         for i, r in enumerate(rows):
             r["rank"] = i + 1
+            r["round_rank"] = round_rank.get(r["team_id"])
         return rows
 
     def final_results(self) -> list[dict] | None:

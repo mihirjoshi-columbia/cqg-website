@@ -43,7 +43,7 @@ class InlineSeat:
 
 
 async def smoke_test(bot_path: str, sandbox: SandboxConfig, key: str,
-                     time_limit: float = 1.0) -> dict:
+                     time_limit: float = 1.0, parameters: dict | None = None) -> dict:
     proc = BotProcess(f"smoke-{key}", bot_path, sandbox)
     rng = random.Random()
     report = {"passed": False, "hands": 0, "decisions": 0, "timeouts": 0, "errors": 0,
@@ -83,7 +83,8 @@ async def smoke_test(bot_path: str, sandbox: SandboxConfig, key: str,
                         _v.append("invalid action")
 
                 await play_hand(hand, seats, time_limit=time_limit, on_action=on_action,
-                                hand_numbers=[h + 1, h + 1, h + 1])
+                                hand_numbers=[h + 1, h + 1, h + 1],
+                                parameters=[parameters or {}, {}, {}])
                 report["hands"] += 1
                 if not proc.alive:
                     break

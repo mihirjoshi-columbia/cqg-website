@@ -6,6 +6,14 @@ let me = null;
 let pollTimer = null;
 let hands = [];
 let names = {};
+const headingBox = h("div");
+const uploadsBox = h("div");
+const metricsBox = h("div");
+const historyBox = h("div");
+const controlsBox = h("div", { class: "card" });
+let controlsKey = "";
+let controlsMessage = "";
+let exportRound = "";
 const handsBox = h("div");  // persistent so open <details> survive re-renders
 
 async function boot() {
@@ -20,22 +28,31 @@ async function boot() {
 
 function showLogin(message) {
   clearInterval(pollTimer);
+  me = null;
+  hands = [];
+  names = {};
+  clear(handsBox);
   clear(topright, h("a", { href: "/tv", style: { color: "#fff" } }, "Live board"));
   const input = h("input", { type: "text", placeholder: "XXXX-XXXX-XXXX-…", autocomplete: "off", spellcheck: "false", "aria-label": "Team code" });
+  const displayName = h("input", { type: "text", maxlength: "60", autocomplete: "nickname",
+    placeholder: "Display name (when joining)", "aria-label": "Display name" });
+  controlsKey = "";
+  controlsMessage = "";
+  exportRound = "";
   const err = h("p", { class: "error" }, message || "");
   const form = h("form", {
     onsubmit: async (ev) => {
       ev.preventDefault();
       err.textContent = "";
       try {
-        await api("/api/team/login", { json: { code: input.value } });
+        await api("/api/team/login", { json: { code: input.value, display_name: displayName.value } });
         boot();
       } catch (e) { err.textContent = e.message; }
     },
   },
     h("h2", null, "Team sign-in"),
-    h("p", { class: "muted" }, "Enter the code an organizer gave your team. Everyone on the team can use the same code."),
-    input, h("div", { style: { height: "12px" } }), h("button", { type: "submit" }, "Sign in"), err);
+    h("p", { class: "muted" }, "Enter your personal code. Choose a display name the first time you join."),
+    h("div", { class: "row" }, input, displayName), h("div", { style: { height: "12px" } }), h("button", { type: "submit" }, "Sign in"), err);
   clear(app, h("div", { class: "card login" }, form));
   input.focus();
 }
@@ -43,8 +60,11 @@ function showLogin(message) {
 function showDashboard() {
   clear(topright,
     h("a", { href: "/tv", style: { color: "#fff" } }, "Live board"),
+    h("a", { href: "/market", style: { color: "#fff" } }, "Prediction market"),
     h("a", { href: "/rules", style: { color: "#fff" } }, "Rules & API"),
     h("button", { class: "secondary", style: { color: "#fff", borderColor: "#26466E" }, onclick: async () => { await api("/api/logout", { json: {} }); showLogin(); } }, "Sign out"));
+  clear(app, headingBox, h("div", { class: "grid two" },
+    h("div", null, controlsBox, uploadsBox), metricsBox), historyBox);
   render();
   loadHands();
   clearInterval(pollTimer);
@@ -65,12 +85,13 @@ function render() {
   const header = h("div", { class: "card" },
     h("div", { class: "row" },
       h("h1", { style: { fontSize: "26px" } }, me.team.name),
+      me.display_name ? h("span", { class: "muted" }, `Signed in as ${me.display_name}`) : null,
       h("span", { class: "spacer" }),
       h("span", { class: "pill " + p.status }, p.label),
       p.remaining !== null ? h("span", { class: "mono" }, clockText(p.remaining) + " left") : null),
     me.team.disabled ? h("p", { class: "notice bad" }, "Your team is disabled. Talk to an organizer.") : null,
     h("div", { class: "grid kpis", style: { marginTop: "12px" } },
-      kpi("Rank", st ? `${st.rank} / ${me.field_size}` : "–"),
+      kpi("Overall rank", st ? `${st.rank} / ${me.field_size}` : "–"),
       kpi("This round", st && st.pnl !== null ? signed(st.pnl) : "–", st ? pnlClass(st.pnl) : ""),
       kpi("Total P&L", st ? signed(st.cumulative) : "–", st ? pnlClass(st.cumulative) : ""),
       kpi("Chips", st && st.stack !== null ? chips(st.stack) : "–"),
@@ -154,7 +175,96 @@ function render() {
     h("p", null, "The SDK, three example bots, and ", h("span", { class: "mono" }, "local_match.py"), ", which runs the real engine on your laptop. Read ", h("a", { href: "/rules" }, "the rules and API"), " first."),
     h("a", { class: "btn", href: "/api/team/starter-kit", style: { textDecoration: "none", display: "inline-block" } }, "Download starter kit"));
 
-  clear(app, header, h("div", { class: "grid two" }, h("div", null, upload, versions, kit), h("div", null, stats, logCard)), handsCard);
+  renderControls();
+  const exportSelect = h("select", { "aria-label": "Export round", onchange: (event) => {
+    exportRound = event.target.value;
+    updateExportLinks();
+  } }, h("option", { value: "" }, "All rounds"),
+  me.export_rounds.map((round) => h("option", { value: round.key }, round.label)));
+  exportSelect.value = exportRound;
+  const csv = h("a", { class: "btn" }, "Summary CSV");
+  const zip = h("a", { class: "btn" }, "Full data ZIP");
+  function updateExportLinks() {
+    const query = exportRound ? `phase=${encodeURIComponent(exportRound)}&` : "";
+    csv.href = `/api/team/export?${query}summary=true`;
+    zip.href = `/api/team/export?${query}`;
+  }
+  updateExportLinks();
+  const results = h("div", { class: "card" }, h("h2", null, "Round results and data"),
+    me.rounds.length ? h("ul", null, me.rounds.map((round) => h("li", null,
+      `${round.label} · #${round.rank} · ${signed(round.pnl)} · ${round.hands} hands · ${round.key === p.key && p.status !== "finished" ? "Leading" : "Winner"} ${round.leaders.join(", ")}`))) : null,
+    h("div", { class: "row" }, exportSelect, csv, zip));
+  clear(headingBox, header);
+  clear(uploadsBox, upload, versions, kit);
+  clear(metricsBox, stats, results, logCard);
+  clear(historyBox, handsCard);
+}
+
+function renderControls() {
+  const config = me.parameters;
+  // Preserve the form and its draft while the dashboard polls.
+  const formKey = JSON.stringify([config.version, config.revision, config.editable]);
+  const status = config.applied_revision === config.revision
+    ? `Revision ${config.revision} is active.`
+    : `Revision ${config.revision} will apply at the next hand for v${config.version}.`;
+  if (formKey === controlsKey) {
+    const notice = controlsBox.querySelector("[data-parameter-status]");
+    if (notice) notice.textContent = status;
+    return;
+  }
+  controlsKey = formKey;
+  const fields = Object.entries(config.schema);
+  if (!fields.length) {
+    clear(controlsBox, h("h2", null, "Live strategy"),
+      h("p", { class: "muted" }, "Declare LIVE_PARAMETERS in your bot to tune it during play."));
+    return;
+  }
+  const inputs = new Map();
+  const form = h("form", { onsubmit: async (event) => {
+    event.preventDefault();
+    const submit = event.target.querySelector("button");
+    submit.disabled = true;
+    const values = Object.fromEntries(fields.map(([name, field]) => {
+      const input = inputs.get(name);
+      return [name, field.type === "boolean" ? input.checked
+        : field.type === "choice" ? input.value : input.valueAsNumber];
+    }));
+    try {
+      await api("/api/team/parameters", { json: { version: config.version, revision: config.revision, values } });
+      controlsMessage = "";
+    } catch (error) {
+      controlsMessage = error.message;
+    }
+    try {
+      me = await api("/api/team/me");
+      controlsKey = "";
+      render();
+    } catch (error) {
+      controlsMessage = error.message;
+      controlsKey = "";
+      renderControls();
+    } finally {
+      submit.disabled = false;
+    }
+  } }, fields.map(([name, field]) => {
+    let input;
+    if (field.type === "choice") {
+      input = h("select", null, field.options.map((option) => h("option", { value: option }, option)));
+    } else if (field.type === "boolean") {
+      input = h("input", { type: "checkbox" });
+      input.checked = config.values[name];
+    } else {
+      input = h("input", { type: "number", required: "", step: field.type === "integer" ? 1 : "any",
+        min: field.min, max: field.max });
+    }
+    if (field.type !== "boolean") input.value = config.values[name];
+    input.disabled = !config.editable;
+    inputs.set(name, input);
+    return h("label", { class: "row" }, h("span", null, field.label), input);
+  }), config.editable ? h("button", { type: "submit" }, "Apply for next hand") : null);
+  clear(controlsBox, h("h2", null, "Live strategy"),
+    h("p", { class: "muted", "data-parameter-status": "" }, status),
+    controlsMessage ? h("p", { class: "error" }, controlsMessage) : null, form);
 }
 
 function kpi(label, value, cls = "") {
@@ -177,10 +287,24 @@ function versionReport(v) {
 
 async function loadHands() {
   try {
-    const r = await api("/api/team/hands?limit=30");
+    const teamId = me.team.id;
+    const r = await api("/api/team/hands?limit=100");
+    if (me?.team.id !== teamId) return;
     hands = r.hands;
     for (const hd of hands) for (const p of hd.players) names[p.team_id] = p.name;
-    clear(handsBox, hands.length ? hands.map(handRow) : h("p", { class: "muted" }, "No hands yet."));
+    const byConfig = new Map();
+    for (const hd of hands) {
+      if (hd.phase !== me.phase.key || !hd.configuration?.version) continue;
+      const config = `v${hd.configuration.version} · revision ${hd.configuration.revision}`;
+      const group = byConfig.get(config) || { hands: 0, pnl: 0 };
+      group.hands += 1;
+      group.pnl += hd.players.find((p) => p.team_id === me.team.id).delta;
+      byConfig.set(config, group);
+    }
+    clear(handsBox, byConfig.size ? h("div", null,
+      h("h3", null, "Settings comparison · recent hands this round"),
+      h("ul", null, [...byConfig].map(([label, row]) =>
+        h("li", null, `${label} · ${row.hands} hands · ${signed(row.pnl)} chips`)))) : null, hands.length ? hands.map(handRow) : h("p", { class: "muted" }, "No hands yet."));
   } catch { /* ignore */ }
 }
 
@@ -191,7 +315,7 @@ function handRow(hd) {
       h("summary", null,
         h("span", { class: "num " + pnlClass(mine && mine.delta), style: { display: "inline-block", minWidth: "70px" } }, mine ? signed(mine.delta) : ""),
         " ", cards(hd.my_hole), "  on  ", hd.board.length ? cards(hd.board) : h("span", { class: "muted" }, "no board"),
-        h("span", { class: "meta" }, `  · ${hd.variant} · table ${hd.table} · ${timeAgo(hd.at)}`)),
+        h("span", { class: "meta" }, `  · ${hd.variant} · table ${hd.table}${hd.configuration?.version ? ` · v${hd.configuration.version} / rev ${hd.configuration.revision}` : ""} · ${timeAgo(hd.at)}`)),
       hd.my_discard ? h("div", { class: "meta" }, "You discarded ", cards([hd.my_discard])) : null,
       h("ol", null, hd.history.map((a) => h("li", null, `[${a.street}] ` + describeAction(a, names)))),
       hd.showdown ? h("div", null, "Showdown: ", hd.players.filter((p) => p.shown).map((p) =>

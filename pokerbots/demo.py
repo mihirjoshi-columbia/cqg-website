@@ -55,7 +55,7 @@ def main() -> int:
         code = r.json()["code"]
         first_code = first_code or (NAMES[i], code)
         team = httpx.Client(base_url=args.url, headers=h, timeout=30)
-        team.post("/api/team/login", json={"code": code})
+        team.post("/api/team/login", json={"code": code, "display_name": NAMES[i]})
         bot = ROOT / BOTS[i % len(BOTS)]
         team.post("/api/team/upload", files={"file": (bot.name, bot.read_bytes())})
         print(f"  created {NAMES[i]}")

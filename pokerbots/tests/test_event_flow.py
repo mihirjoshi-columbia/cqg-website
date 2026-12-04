@@ -1,0 +1,143 @@
+import asyncio
+import csv
+import io
+import time
+import zipfile
+from pathlib import Path
+
+import httpx
+import pytest
+
+from server.app import app
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HEADERS = {"X-PB-Request": "1"}
+BOT = b"""
+from pokerbots import Bot, Call, Check, Raise
+
+LIVE_PARAMETERS = {"raise": {"type": "boolean", "default": False}}
+
+class TestBot(Bot):
+    def get_action(self, state):
+        if state.parameters["raise"] and state.can_raise:
+            return Raise(state.min_raise_to)
+        return Check() if state.can_check else Call()
+"""
+
+
+async def wait_for(client, path, select):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        result = select((await client.get(path)).json())
+        if result:
+            return result
+        await asyncio.sleep(0.1)
+    raise AssertionError(f"Timed out waiting for {path}")
+
+
+@pytest.mark.asyncio
+async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
+    monkeypatch.setenv("PB_ADMIN_PASSWORD", "test-admin-password")
+    monkeypatch.setenv("PB_DATA_DIR", str(tmp_path))
+    schedule = tmp_path / "schedule.yaml"
+    source = (ROOT / "schedules" / "two_day.yaml").read_text()
+    assert "decision_seconds: [5, 20]" in source
+    schedule.write_text(source.replace("decision_seconds: [5, 20]", "decision_seconds: null"))
+    monkeypatch.setenv("PB_SCHEDULE", str(schedule))
+    monkeypatch.setenv("PB_BACKEND", "local")
+    monkeypatch.setenv("PB_ALLOW_INSECURE_LOCAL", "1")
+
+    def client():
+        return httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="http://test", headers=HEADERS)
+
+    async with app.router.lifespan_context(app), client() as admin, client() as team, \
+            client() as teammate, client() as opponent:
+        assert (await admin.post("/api/admin/login", json={"password": "test-admin-password"})).is_success
+        roster = (await admin.post("/api/admin/teams", json={"name": "Team A", "members": 2})).json()
+        other = (await admin.post("/api/admin/teams", json={"name": "Team B"})).json()
+        team_id = roster["team_id"]
+        for person, code, name in zip(
+            (team, teammate, opponent), (*roster["codes"], other["code"]),
+            ("Ace 🃏", "Ace 🃏", "Captain"),
+        ):
+            assert (await person.post("/api/team/login", json={"code": code, "display_name": name})).is_success
+            assert (await person.get("/api/team/me")).json()["display_name"] == name
+        for person in (team, teammate):
+            assert (await person.get("/api/team/me")).json()["team"]["id"] == team_id
+
+        for person in (team, opponent):
+            assert (await person.post("/api/team/upload", files={"file": ("test_bot.py", BOT)})).is_success
+            await wait_for(person, "/api/team/me", lambda state: state["versions"][0]["status"] == "active")
+
+        for action in ("advance", "start"):
+            assert (await admin.post("/api/admin/phase", json={"action": action})).is_success
+        await wait_for(team, "/api/team/hands", lambda result: result["hands"])
+        market = (await team.get("/api/team/markets")).json()["markets"][0]
+        order = {"market_id": market["id"]}
+        assert (await team.post("/api/team/markets", json={**order, "action": "mint"})).is_success
+        assert (await team.post("/api/team/markets", json={
+            **order, "action": "sell", "side": "yes", "price": 40,
+        })).is_success
+        listing = (await teammate.get("/api/team/markets")).json()["markets"][0]["offers"][0]
+        purchase = {**order, "action": "buy", "offer_id": listing["id"]}
+        assert (await teammate.post("/api/team/markets", json=purchase)).is_success
+        assert (await opponent.post("/api/team/markets", json=purchase)).status_code == 400
+        assert (await team.get("/api/team/markets")).json()["credits"] == 940
+        assert (await teammate.get("/api/team/markets")).json()["credits"] == 960
+
+        settings = (await team.get("/api/team/me")).json()["parameters"]
+        change = {"version": settings["version"], "revision": settings["revision"],
+                  "values": {"raise": True}}
+        assert (await team.post("/api/team/parameters", json=change)).is_success
+        assert (await teammate.post("/api/team/parameters", json=change)).status_code == 409
+        hand = await wait_for(team, "/api/team/hands", lambda result: next(
+            (h for h in result["hands"] if h["configuration"]["parameters"].get("raise")
+             and any(a["team_id"] == team_id and a["action"] == "raise" for a in h["history"])), None))
+
+        export = await team.get("/api/team/export?phase=d1_play")
+        assert export.is_success
+        with zipfile.ZipFile(io.BytesIO(export.content)) as archive:
+            hands = list(csv.DictReader(io.StringIO(archive.read("hands.csv").decode())))
+            actions = list(csv.DictReader(io.StringIO(archive.read("actions.csv").decode())))
+            configs = list(csv.DictReader(io.StringIO(archive.read("settings.csv").decode())))
+        assert any(int(row["hand_id"]) == hand["id"] and row["hole"] == " ".join(hand["my_hole"])
+                   for row in hands)
+        assert any(row["latency_ms"] for row in actions if row["own_action"] == "True")
+        assert all(not row["latency_ms"] for row in actions if row["own_action"] == "False")
+        assert any('"raise": true' in row["parameters_json"] for row in configs)
+        summary = await team.get("/api/team/export?summary=true")
+        assert list(csv.DictReader(io.StringIO(summary.content.decode("utf-8-sig"))))[0]["round"] == "d1_play"
+
+        assert (await team.post("/api/team/upload", files={"file": ("test_bot.py", BOT)})).is_success
+        await wait_for(team, "/api/team/me", lambda state: state["uploads"]["remaining"] == 0)
+        for phase in ("d1_play2", "d1_play3"):
+            for action in ("advance", "start"):
+                assert (await admin.post("/api/admin/phase", json={"action": action})).is_success
+            state = (await team.get("/api/team/me")).json()
+            assert state["phase"]["key"] == phase
+            assert state["settings"]["max_rebuys"] == 50
+            assert state["uploads"]["remaining"] == 1
+            await wait_for(team, "/api/team/hands", lambda result: any(
+                h["phase"] == phase for h in result["hands"]))
+
+        settled = await wait_for(team, "/api/team/markets", lambda state: next(
+            (m for m in state["markets"] if m["id"] == market["id"] and m["payout_yes"] is not None), None))
+        assert (await team.get("/api/team/markets")).json()["credits"] == 1040 - settled["payout_yes"]
+        assert (await teammate.get("/api/team/markets")).json()["credits"] == 960 + settled["payout_yes"]
+
+        export = await team.get("/api/team/export")
+        with zipfile.ZipFile(io.BytesIO(export.content)) as archive:
+            hands = list(csv.DictReader(io.StringIO(archive.read("hands.csv").decode())))
+        for phase in ("d1_play", "d1_play2", "d1_play3"):
+            first = next(hand for hand in hands if hand["round"] == phase)
+            assert first["starting_stack"] == "10000"
+
+        detail = (await admin.get(f"/api/admin/teams/{team_id}")).json()
+        assert [member["display_name"] for member in detail["members"]] == ["Ace 🃏", "Ace 🃏"]
+        assert (await admin.post(f"/api/admin/teams/{team_id}/action", json={
+            "action": "revoke_member", "member_id": detail["members"][1]["id"],
+        })).is_success
+        assert (await teammate.get("/api/team/me")).status_code == 401
+        assert (await team.get("/api/team/me")).is_success

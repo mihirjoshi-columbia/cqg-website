@@ -18,7 +18,7 @@ PHASE_TYPES = {"setup", "adjust", "play", "final_table", "break", "done"}
 DEFAULTS = {
     "small_blind": 50, "big_blind": 100, "starting_stack": 10000, "max_rebuys": 10,
     "time_limit": 1.0, "min_hand_seconds": 0.3, "reseat_hands": 50, "reseat_seconds": 180,
-    "action_delay": 0.0, "hand_delay": 0.0, "show_hole_cards": False,
+    "action_delay": 0.0, "decision_seconds": None, "prediction_market": False, "hand_delay": 0.0, "show_hole_cards": False,
 }
 
 
@@ -75,6 +75,11 @@ def load_schedule(path: str | Path) -> tuple[str, list[Phase]]:
             if v not in VARIANTS:
                 raise ValueError(f"phase {key}: unknown variant {v}")
         settings = {k: raw.get(k, defaults[k]) for k in DEFAULTS}
+        pace = settings["decision_seconds"]
+        if pace is not None and (not isinstance(pace, list) or len(pace) != 2
+                                 or any(type(value) not in (int, float) for value in pace)
+                                 or not 0 <= pace[0] <= pace[1]):
+            raise ValueError(f"phase {key}: decision_seconds needs ordered, nonnegative bounds")
         if t == "final_table":
             settings["max_rebuys"] = 0
         phases.append(Phase(
@@ -99,7 +104,13 @@ class Clock:
         self.db = db
         self.phases = phases
         st = db.get_kv("clock") or {}
-        self.index = min(int(st.get("index", 0)), len(phases) - 1)
+        keys = [phase.key for phase in phases]
+        saved_key = st.get("phase_key")
+        saved_index = int(st.get("index", 0))
+        if saved_key is None and "d1_play2" in keys and "d1_play3" in keys:
+            legacy_keys = [key for key in keys if key not in ("d1_play2", "d1_play3")]
+            saved_key = legacy_keys[min(saved_index, len(legacy_keys) - 1)]
+        self.index = keys.index(saved_key) if saved_key in keys else min(saved_index, len(phases) - 1)
         self.status = st.get("status", "pending")
         self.started_at = st.get("started_at")         # wall time of last (re)start
         self.elapsed_before = float(st.get("elapsed_before", 0.0))
@@ -189,6 +200,7 @@ class Clock:
         return {
             **p.public(),
             "index": self.index,
+            "phase_key": self.phase.key,
             "status": self.status,
             "remaining": self.remaining(),
             "duration": self.duration(),

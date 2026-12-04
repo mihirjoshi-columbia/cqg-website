@@ -42,6 +42,13 @@ CREATE TABLE IF NOT EXISTS upload_grants (
     extra       INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (team_id, phase_key)
 );
+CREATE TABLE IF NOT EXISTS parameter_revisions (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    version_id  INTEGER NOT NULL REFERENCES bot_versions(id),
+    created_at  REAL NOT NULL,
+    settings    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS parameter_version ON parameter_revisions (version_id, id);
 CREATE TABLE IF NOT EXISTS standings (
     phase_key   TEXT NOT NULL,
     team_id     TEXT NOT NULL,
@@ -77,6 +84,46 @@ CREATE TABLE IF NOT EXISTS sessions (
     team_id     TEXT,
     expires_at  REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS team_members (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    team_id     TEXT NOT NULL REFERENCES teams(id),
+    code_hash   TEXT NOT NULL UNIQUE,
+    display_name TEXT
+);
+CREATE TABLE IF NOT EXISTS member_sessions (
+    token_hash  TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    member_id   INTEGER NOT NULL REFERENCES team_members(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS market_wallets (
+    member_id INTEGER PRIMARY KEY,
+    credits INTEGER NOT NULL DEFAULT 1000
+);
+CREATE TABLE IF NOT EXISTS markets (
+    id INTEGER PRIMARY KEY,
+    phase_key TEXT NOT NULL,
+    table_no INTEGER NOT NULL,
+    last_pot INTEGER,
+    threshold INTEGER NOT NULL,
+    payout_yes INTEGER,
+    UNIQUE (phase_key, table_no)
+);
+CREATE TABLE IF NOT EXISTS market_positions (
+    market_id INTEGER NOT NULL REFERENCES markets(id),
+    member_id INTEGER NOT NULL REFERENCES market_wallets(member_id),
+    side TEXT NOT NULL,
+    quantity INTEGER NOT NULL,
+    PRIMARY KEY (market_id, member_id, side)
+);
+CREATE TABLE IF NOT EXISTS market_offers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    market_id INTEGER NOT NULL REFERENCES markets(id),
+    member_id INTEGER NOT NULL REFERENCES market_wallets(member_id),
+    side TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    buyer_id INTEGER REFERENCES market_wallets(member_id)
+);
+CREATE INDEX IF NOT EXISTS market_offer_status ON market_offers (market_id, status);
 CREATE TABLE IF NOT EXISTS kv (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL

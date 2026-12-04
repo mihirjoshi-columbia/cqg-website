@@ -156,7 +156,7 @@ sudo systemctl start pokerbots
 
 Event day is the same as section 6 of `DEPLOY.md`:
 * `/tv` goes on the big screen.
-* Create teams in `/admin`. Each code is shown once.
+* Create teams in `/admin` and generate one personal code per participant. Copy the codes when generated.
 * Teams sign in at the main address.
 
 Between Day 1 and Day 2 you can leave the server running (about $9 for 24 hours). You can also

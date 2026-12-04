@@ -44,6 +44,9 @@ from pokerbots.runner import SandboxConfig
 
 from . import auth
 from .db import DB
+from .exports import team_export
+from .markets import balance, order_open, trade
+from .parameters import read_schema, validate_values
 from .phases import Clock, load_schedule
 from .smoke import smoke_test
 from .tournament import Tournament, bot_dir
@@ -320,10 +323,22 @@ async def team_login(request: Request):
         raise HTTPException(429, "Too many attempts. Wait a minute and try again.")
     body = await json_body(request)
     code = str(body.get("code", ""))[:64]
-    team = S.db.one("SELECT * FROM teams WHERE code_hash = ?", (auth.code_hash(code),))
+    hashed = auth.code_hash(code)
+    member = S.db.one("SELECT * FROM team_members WHERE code_hash = ?", (hashed,))
+    if member:
+        team = S.db.one("SELECT * FROM teams WHERE id = ?", (member["team_id"],))
+        if member["display_name"] is None:
+            raw_name = body.get("display_name")
+            name = " ".join(raw_name.split()) if isinstance(raw_name, str) else ""
+            if not name or len(name) > 60 or not name.isprintable():
+                raise HTTPException(400, "Choose a display name of 1 to 60 characters.")
+            S.db.execute_now("UPDATE team_members SET display_name = ? WHERE id = ?",
+                             (name, member["id"]))
+    else:
+        team = S.db.one("SELECT * FROM teams WHERE code_hash = ?", (hashed,))
     if team is None:
         raise HTTPException(401, "That code didn't match a team.")
-    token = auth.create_session(S.db, "team", team["id"])
+    token = auth.create_session(S.db, "team", team["id"], member["id"] if member else None)
     resp = JSONResponse({"ok": True, "team": team["name"]})
     set_cookie(request, resp, token, auth.TEAM_SESSION_HOURS)
     return resp
@@ -337,20 +352,110 @@ async def logout(request: Request):
     return resp
 
 
+def signed_in_member(request: Request):
+    token = request.cookies.get(auth.COOKIE)
+    return S.db.one(
+        "SELECT m.id, m.display_name FROM team_members m JOIN member_sessions ms "
+        "ON ms.member_id = m.id WHERE ms.token_hash = ?", (auth.hash_secret(token),)
+    ) if token else None
+
+
+@app.get("/market")
+async def market_page():
+    return FileResponse(WEB / "market.html")
+
+
+@app.get("/api/team/markets")
+async def market_overview(request: Request):
+    require_team(request)
+    member = signed_in_member(request)
+    if not member:
+        raise HTTPException(403, "Sign in with a personal code to trade play credits.")
+    mid = member["id"]
+    phase = S.clock.phase
+    markets = []
+    for row in S.db.query("SELECT * FROM markets WHERE phase_key = ? OR payout_yes IS NOT NULL "
+                          "ORDER BY id DESC", (phase.key,)):
+        phase_info = S.clock.phase_by_key(row["phase_key"])
+        market = {"id": row["id"], "table": row["table_no"], "label": phase_info.label if phase_info else row["phase_key"],
+                  "current": row["phase_key"] == phase.key, "open": order_open(S.clock, row),
+                  "payout_yes": row["payout_yes"], "holdings": {}, "offers": [],
+                  "last_pot": row["last_pot"] if row["payout_yes"] is not None else None,
+                  "threshold": row["threshold"]}
+        for p in S.db.query("SELECT side, quantity FROM market_positions WHERE market_id = ? AND member_id = ?",
+                            (row["id"], mid)):
+            market["holdings"][p["side"]] = p["quantity"]
+        if row["payout_yes"] is None:
+            for offer in S.db.query("""
+                SELECT o.id, o.side, o.price, o.member_id, m.display_name
+                FROM market_offers o JOIN team_members m ON m.id = o.member_id
+                WHERE o.market_id = ? AND o.status = 'open' ORDER BY o.price, o.id
+            """, (row["id"],)):
+                market["offers"].append({"id": offer["id"], "side": offer["side"], "price": offer["price"],
+                                         "seller": offer["display_name"], "mine": offer["member_id"] == mid})
+        markets.append(market)
+    recent = [dict(row) for row in S.db.query("""
+        SELECT o.side, o.price, o.member_id = ? AS sold, m.table_no
+        FROM market_offers o JOIN markets m ON o.market_id = m.id
+        WHERE o.status = 'filled' AND (o.member_id = ? OR o.buyer_id = ?) ORDER BY o.id DESC LIMIT 15
+    """, (mid, mid, mid))]
+    return {"credits": balance(S.db, mid), "markets": markets, "recent": recent}
+
+
+@app.post("/api/team/markets")
+async def market_trade(request: Request):
+    require_team(request)
+    order = await json_body(request)
+    member = signed_in_member(request)
+    if not member:
+        raise HTTPException(403, "Sign in with a personal code to trade play credits.")
+    try:
+        trade(S.db, S.clock, member["id"], order)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    return {"ok": True}
+
+
 @app.get("/api/team/me")
 async def team_me(request: Request):
     team = require_team(request)
     tid = team["id"]
     versions = [version_row(r) for r in S.db.query(
         "SELECT * FROM bot_versions WHERE team_id = ? ORDER BY version_no DESC", (tid,))]
-    e = S.tournament.entrants.get(tid) if S.tournament.loaded_phase else None
+    phase = S.clock.phase
+    e = S.tournament.entrants.get(tid) if S.tournament.loaded_phase == phase.key else None
     board = S.tournament.leaderboard()
     me = next((r for r in board if r["team_id"] == tid), None)
     live_log = ""
     if e and e.proc:
         live_log = e.proc.log_tail(20000)
-    phase = S.clock.phase
+    version = S.tournament.active_version(tid)
+    version_id = version["id"] if version else None
+    config = S.tournament.parameter_config(version_id)
+    config.update({
+        "version": version["version_no"] if version else None,
+        "applied_revision": e.parameter_revision if e and e.parameter_version == version_id else None,
+        "editable": phase.type == "play" and not team["disabled"],
+    })
+    member = signed_in_member(request)
+    rounds = S.tournament.round_results()
+    winning_rounds = {r["phase_key"]: [] for r in rounds}
+    for r in rounds:
+        if r["rank"] == 1:
+            winning_rounds[r["phase_key"]].append(S.tournament.teams[r["team_id"]]["name"])
+    results = []
+    for r in rounds:
+        if r["team_id"] != tid:
+            continue
+        rp = S.clock.phase_by_key(r["phase_key"])
+        if rp and rp.type == "play":
+            results.append({"key": rp.key, "label": rp.label, "pnl": r["pnl"], "rank": r["rank"],
+                            "hands": r["hands"], "leaders": winning_rounds[rp.key]})
     return {
+        "display_name": member["display_name"] if member else None,
+        "parameters": config,
+        "rounds": results,
+        "export_rounds": [{"key": p.key, "label": p.label} for p in S.clock.phases if p.plays],
         "team": {"id": tid, "name": team["name"], "disabled": bool(team["disabled"])},
         "phase": S.clock.public(),
         "uploads": upload_allowance(tid),
@@ -363,6 +468,30 @@ async def team_me(request: Request):
         "settings": {k: phase.settings[k] for k in ("small_blind", "big_blind", "starting_stack",
                                                     "max_rebuys", "time_limit")},
     }
+
+
+@app.post("/api/team/parameters")
+async def team_parameters(request: Request):
+    team = require_team(request)
+    body = await json_body(request)
+    if team["disabled"] or S.clock.phase.type != "play":
+        raise HTTPException(403, "Live parameters are available during play rounds.")
+    version = S.tournament.active_version(team["id"])
+    if not version or version["version_no"] != body.get("version"):
+        raise HTTPException(409, "The active bot changed. Review its controls and try again.")
+    config = S.tournament.parameter_config(version["id"])
+    if config["revision"] != body.get("revision"):
+        raise HTTPException(409, "A teammate updated the controls. Review their settings and try again.")
+    if not config["schema"]:
+        raise HTTPException(400, "This bot has no live parameters.")
+    try:
+        values = validate_values(config["schema"], body.get("values"))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+    if values != config["values"]:
+        S.db.execute_now("INSERT INTO parameter_revisions (version_id, created_at, settings) VALUES (?,?,?)",
+                         (version["id"], time.time(), json.dumps(values)))
+    return {"ok": True}
 
 
 @app.post("/api/team/upload")
@@ -386,16 +515,17 @@ async def team_upload(request: Request, file: UploadFile = File(...)):
     except UnicodeDecodeError:
         raise HTTPException(400, "The file must be UTF-8 text.") from None
 
-    def check_syntax():
+    def check_source():
         try:
-            ast.parse(source, filename=name)
-            return None
+            return read_schema(ast.parse(source, filename=name)), None
         except SyntaxError as e:
-            return f"Syntax error on line {e.lineno}: {e.msg}"
-        except (RecursionError, MemoryError, ValueError):
-            return "The file is too deeply nested to parse."
+            return None, f"Syntax error on line {e.lineno}: {e.msg}"
+        except (RecursionError, MemoryError, TypeError):
+            return None, "Could not parse the bot's live parameter declaration."
+        except ValueError as e:
+            return None, str(e)
 
-    err = await asyncio.to_thread(check_syntax)
+    schema, err = await asyncio.to_thread(check_source)
     if err:
         raise HTTPException(400, err)
     if S.db.one("SELECT 1 FROM bot_versions WHERE team_id = ? AND status = 'testing'", (tid,)):
@@ -417,6 +547,8 @@ async def team_upload(request: Request, file: UploadFile = File(...)):
         "status, uploaded_at) VALUES (?,?,?,?,?,?,?, 'testing', ?)",
         (tid, no, name[:100], sha, str(path), len(data), S.clock.phase.key, time.time()))
     vid = cur.lastrowid
+    if schema:
+        S.db.set_kv(f"parameters:{vid}", schema)
     asyncio.create_task(run_smoke(vid))
     return {"ok": True, "version_no": no, "status": "testing"}
 
@@ -428,7 +560,8 @@ async def run_smoke(version_id: int) -> None:
     async with S.smoke_sem:
         try:
             report = await smoke_test(row["path"], S.settings.sandbox, f"{row['team_id']}-{row['version_no']}",
-                                      time_limit=S.clock.phase.settings["time_limit"])
+                                      time_limit=S.clock.phase.settings["time_limit"],
+                                      parameters=S.tournament.parameter_config(version_id)["values"])
         except Exception as e:  # noqa: BLE001
             log.exception("smoke test crashed")
             report = {"passed": False, "reason": f"Test harness error: {type(e).__name__}", "log": ""}
@@ -438,8 +571,9 @@ async def run_smoke(version_id: int) -> None:
                          (json.dumps(report), version_id))
         return
     allowance = upload_allowance(tid)
-    if not allowance["allowed"]:
-        report["reason"] = allowance["reason"] or "Uploads closed while your bot was being tested."
+    if row["phase_key"] != S.clock.phase.key or not allowance["allowed"]:
+        report["reason"] = ("The round changed while your bot was being tested. Upload again in the current round."
+                            if row["phase_key"] != S.clock.phase.key else allowance["reason"])
         S.db.execute_now("UPDATE bot_versions SET status = 'rejected', report = ? WHERE id = ?",
                          (json.dumps(report), version_id))
         return
@@ -469,6 +603,7 @@ async def team_hands(request: Request, limit: int = 30, before: int | None = Non
             "variant": row["variant"], "at": row["created_at"],
             "my_hole": d["holes"].get(tid), "my_discard": (d.get("discards") or {}).get(tid),
             "board": res["board"], "showdown": res["showdown"],
+            "configuration": d.get("versions", {}).get(tid),
             "players": [{"team_id": p["team_id"],
                          "name": S.tournament.teams.get(p["team_id"], {}).get("name", p["team_id"]),
                          "delta": p["delta"], "shown": p["shown"], "hand_name": p["hand_name"],
@@ -476,6 +611,20 @@ async def team_hands(request: Request, limit: int = 30, before: int | None = Non
             "history": res["history"],
         })
     return {"hands": out}
+
+
+@app.get("/api/team/export")
+async def export_team(request: Request, phase: str | None = None, summary: bool = False):
+    team = require_team(request)
+    phases = {p.key: (p.settings["big_blind"], p.label)
+              for p in S.clock.phases}
+    if phase is not None and phase not in phases:
+        raise HTTPException(400, "Unknown round.")
+    S.db.flush()
+    data = await asyncio.to_thread(team_export, S.db.path, team["id"], phases, phase, summary)
+    filename = "pokerbots-rounds.csv" if summary else "pokerbots-data.zip"
+    return Response(data, media_type="text/csv" if summary else "application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @app.get("/api/team/starter-kit")
@@ -567,6 +716,8 @@ async def admin_team(request: Request, tid: str):
             "pending_version": e.next_proc[2] if e.next_proc else None,
             "container": t.container_stats.get(e.proc.container_name) if e.proc and e.proc.container_name else None,
         },
+        "members": [dict(row) for row in S.db.query(
+            "SELECT id, display_name FROM team_members WHERE team_id = ? ORDER BY id", (tid,))],
         "standings": standings,
         "grants": grants,
         "uploads": upload_allowance(tid),
@@ -582,13 +733,19 @@ async def admin_create_team(request: Request):
         raise HTTPException(400, "Team names are 1-40 letters, numbers, spaces and simple punctuation.")
     if S.db.one("SELECT 1 FROM teams WHERE name = ?", (name,)):
         raise HTTPException(409, "A team with that name exists.")
-    code = auth.new_team_code()
+    count = body.get("members", 1)
+    if type(count) is not int or not 1 <= count <= 30:
+        raise HTTPException(400, "Generate between 1 and 30 member codes.")
+    codes = [auth.new_team_code() for _ in range(count)]
     tid = "t" + secrets.token_hex(4)
-    S.db.execute_now("INSERT INTO teams (id, name, code_hash, created_at) VALUES (?,?,?,?)",
-                     (tid, name, auth.code_hash(code), time.time()))
+    S.db.execute("INSERT INTO teams (id, name, code_hash, created_at) VALUES (?,?,?,?)",
+                 (tid, name, auth.code_hash(auth.new_team_code()), time.time()))
+    for code in codes:
+        S.db.execute("INSERT INTO team_members (team_id, code_hash) VALUES (?,?)",
+                     (tid, auth.code_hash(code)))
     S.db.audit("admin", "create_team", {"team_id": tid, "name": name})
     S.tournament.reload_teams()
-    return {"team_id": tid, "name": name, "code": code}
+    return {"team_id": tid, "name": name, "code": codes[0], "codes": codes}
 
 
 @app.post("/api/admin/teams/{tid}/action")
@@ -610,10 +767,24 @@ async def admin_team_action(request: Request, tid: str):
             "INSERT INTO upload_grants (team_id, phase_key, extra) VALUES (?, ?, 1) "
             "ON CONFLICT(team_id, phase_key) DO UPDATE SET extra = extra + 1",
             (tid, S.clock.phase.key))
+    elif action == "member_code":
+        code = auth.new_team_code()
+        S.db.execute_now("INSERT INTO team_members (team_id, code_hash) VALUES (?,?)",
+                         (tid, auth.code_hash(code)))
+        result["code"] = code
+    elif action == "revoke_member":
+        member_id = body.get("member_id")
+        if type(member_id) is not int:
+            raise HTTPException(400, "Choose a member code to revoke.")
+        S.db.execute("DELETE FROM sessions WHERE token_hash IN "
+                     "(SELECT ms.token_hash FROM member_sessions ms JOIN team_members m "
+                     "ON m.id = ms.member_id WHERE m.team_id = ? AND m.id = ?)", (tid, member_id))
+        S.db.execute_now("DELETE FROM team_members WHERE team_id = ? AND id = ?", (tid, member_id))
     elif action == "new_code":
         code = auth.new_team_code()
         S.db.execute_now("UPDATE teams SET code_hash = ? WHERE id = ?", (auth.code_hash(code), tid))
-        S.db.execute_now("DELETE FROM sessions WHERE team_id = ?", (tid,))
+        S.db.execute_now("DELETE FROM sessions WHERE team_id = ? AND token_hash NOT IN "
+                         "(SELECT token_hash FROM member_sessions)", (tid,))
         result["code"] = code
     elif action == "rollback":
         prev = S.db.one("SELECT * FROM bot_versions WHERE team_id = ? AND status = 'retired' "

@@ -5,7 +5,8 @@ defaults:
   small_blind: 50
   big_blind: 100
   starting_stack: 10000
-  max_rebuys: 10
+  max_rebuys: 50
+  prediction_market: true
   time_limit: 1.0
   min_hand_seconds: 0.3
   reseat_hands: 50
@@ -13,7 +14,9 @@ defaults:
 
 phases:
   - {key: setup, label: Bot submission, type: setup}
-  - {key: d1_play, label: "Day 1: No-Limit Hold'em", type: play, minutes: 3, variants: [nlhe], updates: 1}
+  - {key: d1_play, label: "Day 1 · Tournament 1: No-Limit Hold'em", type: play, minutes: 3, variants: [nlhe], updates: 1}
+  - {key: d1_play2, label: "Day 1 · Tournament 2: No-Limit Hold'em", type: play, minutes: 3, variants: [nlhe], updates: 1}
+  - {key: d1_play3, label: "Day 1 · Tournament 3: No-Limit Hold'em", type: play, minutes: 3, variants: [nlhe], updates: 1}
   - {key: d1_break, label: Day 1 complete, type: break}
   - {key: d2_adjust, label: "Day 2: adjust", type: adjust, minutes: 1, auto_next: true}
   - {key: d2_play, label: "Day 2: Dealer's Choice", type: play, minutes: 3,

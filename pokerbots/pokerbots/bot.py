@@ -118,7 +118,8 @@ class GameState(_Obj):
     to_call, min_raise_to, max_raise_to, legal (list of action names),
     players (list[PlayerInfo], indexed by seat), history (list of dicts:
     street, seat, team_id, action, amount),
-    hand_number (hands you have played this round), time_limit_ms.
+    hand_number (hands you have played this round), time_limit_ms,
+    parameters (your live settings snapshot for this hand).
     """
 
     def __init__(self, data: dict):

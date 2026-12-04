@@ -64,9 +64,11 @@ function render() {
 
 function renderLeaderboard() {
   const p = snap.phase;
-  const rows = snap.leaderboard;
   const finalMode = p.type === "final_table" && snap.tables.length > 0;
-  const inRound = (p.type === "play" || finalMode) && rows.some((r) => r.pnl !== null);
+  const roundMode = p.type === "play" && snap.leaderboard.some((r) => r.round_rank !== null);
+  const rows = roundMode ? [...snap.leaderboard].sort(
+    (a, b) => (a.round_rank ?? Infinity) - (b.round_rank ?? Infinity)) : snap.leaderboard;
+  const inRound = roundMode || finalMode;
   $("lb-title").textContent = finalMode ? "Final Table" : inRound ? "Leaderboard · this round and total" : "Leaderboard · total P&L";
   const table = $("lb");
   // Fit up to ~32 teams on a 1080p screen without scrolling.
@@ -82,9 +84,10 @@ function renderLeaderboard() {
   const body = rows.map((r) => {
     const out = r.status === "eliminated";
     const dim = finalMode && !finalIds.has(r.team_id);
-    const cls = [r.rank <= 3 && !dim ? "top3" : "", dim ? "dim" : "", finalIds.has(r.team_id) ? "final-seat" : ""].join(" ");
+    const rank = roundMode ? r.round_rank : r.rank;
+    const cls = [rank !== null && rank <= 3 && !dim ? "top3" : "", dim ? "dim" : "", finalIds.has(r.team_id) ? "final-seat" : ""].join(" ");
     return h("tr", { class: cls },
-      h("td", { class: "rank" }, r.rank),
+      h("td", { class: "rank" }, rank ?? "–"),
       h("td", { class: "name" }, r.name),
       finalMode
         ? h("td", { class: "num" + (out ? " out" : "") }, finalIds.has(r.team_id) ? (out ? "OUT" : chips(r.stack)) : "")

@@ -39,11 +39,14 @@ def check_admin_password(given: str, expected: str) -> bool:
     )
 
 
-def create_session(db, kind: str, team_id: str | None) -> str:
+def create_session(db, kind: str, team_id: str | None, member_id: int | None = None) -> str:
     token = secrets.token_urlsafe(32)
     hours = TEAM_SESSION_HOURS if kind == "team" else ADMIN_SESSION_HOURS
     db.execute_now("INSERT INTO sessions (token_hash, kind, team_id, expires_at) VALUES (?,?,?,?)",
                    (hash_secret(token), kind, team_id, time.time() + hours * 3600))
+    if member_id is not None:
+        db.execute_now("INSERT INTO member_sessions (token_hash, member_id) VALUES (?,?)",
+                       (hash_secret(token), member_id))
     return token
 
 

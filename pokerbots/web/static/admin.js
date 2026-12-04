@@ -15,6 +15,7 @@ const detailBox = h("div", { class: "card" });
 const tablesBox = h("div", { class: "card" });
 const handsBox = h("div", { class: "card" });
 const flash = h("div");
+const personalCode = h("div");
 
 async function boot() {
   try {
@@ -32,6 +33,7 @@ function showLogin(msg) {
   const pw = h("input", { type: "password", placeholder: "Admin password", autocomplete: "current-password", "aria-label": "Admin password" });
   const err = h("p", { class: "error" }, msg || "");
   clear(topright);
+  clear(personalCode);
   clear(app, h("div", { class: "card login" }, h("form", {
     onsubmit: async (ev) => {
       ev.preventDefault();
@@ -56,7 +58,7 @@ function showConsole() {
     h("a", { href: "/api/admin/export.csv", style: { color: "#fff" } }, "Export CSV"),
     h("button", { class: "secondary", style: { color: "#fff", borderColor: "#26466E" }, onclick: async () => { await api("/api/logout", { json: {} }); showLogin(); } }, "Sign out"));
   renderCreate();
-  clear(app, flash, phaseBox, h("div", { class: "admin-layout" }, h("div", null, teamsBox, createBox), h("div", null, detailBox)), tablesBox, handsBox);
+  clear(app, flash, personalCode, phaseBox, h("div", { class: "admin-layout" }, h("div", null, teamsBox, createBox), h("div", null, detailBox)), tablesBox, handsBox);
   renderAll();
   timers.forEach(clearInterval);
   timers = [setInterval(refresh, 2000), setInterval(refreshDetail, 3000)];
@@ -106,18 +108,22 @@ function renderPhase() {
 
 function renderCreate() {
   const name = h("input", { type: "text", placeholder: "Team name", maxlength: "40", "aria-label": "Team name" });
+  const members = h("input", { type: "number", min: 1, max: 30, required: "",
+    "aria-label": "Number of member codes" });
+  members.value = "1";
   const out = h("div");
   clear(createBox, h("h2", null, "Add a team"),
     h("form", {
       class: "row", onsubmit: async (ev) => {
         ev.preventDefault();
-        const r = await act(() => api("/api/admin/teams", { json: { name: name.value } }));
+        const r = await act(() => api("/api/admin/teams", { json: { name: name.value, members: Number(members.value) } }));
         if (r) {
           name.value = "";
-          clear(out, h("p", null, `Code for ${r.name}. It is shown only once: write it down or hand it over now.`), h("div", { class: "code-box" }, r.code));
+          clear(out, h("p", null, `Personal codes for ${r.name}. Copy these now and give each participant a different code.`),
+            r.codes.map((code) => h("div", { class: "code-box" }, code)));
         }
       },
-    }, name, h("button", { type: "submit" }, "Create")), out);
+    }, name, h("label", { class: "row" }, "Member codes", members), h("button", { type: "submit" }, "Create")), out);
 }
 
 function renderTeams() {
@@ -155,13 +161,16 @@ function renderDetail() {
   const d = detail;
   if (!d) return;
   const tid = d.team.id;
-  const teamAct = (action, confirmText) => () => {
+  const teamAct = (action, confirmText, memberId) => () => {
     if (confirmText && !confirm(confirmText)) return;
     act(async () => {
-      const r = await api(`/api/admin/teams/${encodeURIComponent(tid)}/action`, { json: { action } });
-      if (r.code) say(`New code for ${d.team.name}: ${r.code} (old code and sessions revoked)`);
+      const r = await api(`/api/admin/teams/${encodeURIComponent(tid)}/action`, { json: { action, member_id: memberId } });
+      if (r.code) clear(personalCode, h("div", { class: "card" },
+        h("p", null, `Personal code for ${d.team.name}. Copy it before dismissing.`),
+        h("div", { class: "code-box" }, r.code),
+        h("button", { class: "secondary", onclick: () => clear(personalCode) }, "Dismiss")));
       return r;
-    }, action === "new_code" ? null : `${action}: done`);
+    }, ["member_code", "new_code"].includes(action) ? null : `${action}: done`);
   };
   const L = d.live;
   const s = L ? L.stats : null, tm = L ? L.timing : null;
@@ -173,7 +182,12 @@ function renderDetail() {
       h("button", { class: "secondary", onclick: teamAct("grant_upload") }, "Grant +1 upload"),
       h("button", { class: "secondary", onclick: teamAct("rollback", "Roll back to the previous working version?") }, "Roll back version"),
       h("button", { class: "secondary", onclick: teamAct("restart_bot") }, "Restart bot"),
-      h("button", { class: "secondary", onclick: teamAct("new_code", "Issue a new code? The old one stops working.") }, "New team code")),
+      h("button", { class: "secondary", onclick: teamAct("member_code") }, "Generate personal code")),
+    h("h3", null, "Team members"),
+    h("ul", null, d.members.map((member) => h("li", { class: "row" },
+      h("span", null, member.display_name || "Unclaimed code"),
+      h("button", { class: "secondary", onclick: teamAct("revoke_member",
+        "Revoke this personal code and sign out its holder?", member.id) }, "Revoke code")))),
     h("p", { class: "muted" }, `Uploads: ${d.uploads.unlimited ? "unlimited" : d.uploads.allowed ? d.uploads.remaining + " left" : d.uploads.reason}`),
     L ? h("div", { class: "grid kpis" },
       kpi("Round P&L", signed(L.pnl), pnlClass(L.pnl)), kpi("Chips", chips(L.stack)), kpi("Rebuys", L.rebuys), kpi("Table", L.table ?? "–"),

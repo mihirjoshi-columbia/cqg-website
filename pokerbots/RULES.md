@@ -11,13 +11,13 @@ win by finishing with the most chips.
 | Tables | up to 6 bots. All tables are reshuffled at random every 50 hands or 3 minutes, so you play the whole field. |
 | Blinds | 50 / 100. No antes. |
 | Buy-in | 10,000 chips (100 big blinds). |
-| Rebuys | If you lose every chip you are automatically rebought for 10,000. You get **10 rebuys per round**. After the 10th you sit out for the rest of that round. Every rebuy counts against your P&L. |
+| Rebuys | If you lose every chip you are automatically rebought for 10,000. You get **50 rebuys per play round**, plus the initial buy-in. If you bust again after using all 50 rebuys, you sit out for the rest of the round. Every rebuy counts against your P&L. |
 | Score | **P&L = chips − total buy-ins.** The leaderboard is total P&L across all play rounds. |
-| Decision time | **1 second per decision.** A late, invalid or crashed answer is replaced by *check* if checking is free, otherwise *fold*. |
+| Decision time | **1 second of compute time per decision.** Official games reveal each action after 5–20 seconds. A late, invalid or crashed answer is replaced by *check* if checking is free, otherwise *fold*. |
 
 ### Two-day schedule
 
-1. **Day 1:** No-Limit Hold'em. You may **update your bot once** while Day 1 is being played.
+1. **Day 1:** Three 35-minute No-Limit Hold'em tournaments. Each starts with a fresh stack and rebuy allowance, allows one successful in-play bot upload, and awards a round win by P&L. All three rounds count toward cumulative P&L.
 2. **Day 2:** a 30-minute adjust window (no play; upload as often as you like), then **dealer's choice**. Each table draws a game at random once per orbit from the variants below.
 3. **Final hour:**
    * a 10-minute adjust window
@@ -110,7 +110,7 @@ Each bot runs in its own locked-down container for the whole round:
 
 ## 4. Uploading
 
-1. Sign in at the event site with your team code.
+1. Sign in at the event site with your personal code and choose a display name when you first join. Everyone on your team shares one bot and leaderboard entry.
 2. Upload a single `.py` file of 200 KB or less.
 3. The server checks the syntax, then runs a **smoke test**: 4 hands of every variant against simple opponents, in the real sandbox.
 4. Your bot goes live only if it starts within 10 seconds, answers at least 90% of decisions in time, and raises no more than 2 exceptions. A failed test **does not use up your update**.
@@ -123,6 +123,42 @@ python local_match.py my_bot.py bots/house/equity_bot.py bots/house/aggro_bot.py
 python local_match.py my_bot.py bots/house/*.py --variant dealers_choice --show 3
 ```
 
-## 5. Fair play
+## 5. Live strategy and data
 
-One bot per team. Bots must make their own decisions; no human input during play. Any attempt to attack the sandbox, the server, or other teams' bots disqualifies the team. Organizers may disable a bot that harms the event.
+Declare a top-level dictionary of up to 20 controls in your bot:
+
+```python
+LIVE_PARAMETERS = {
+    "raise_equity": {"type": "number", "label": "Minimum equity to raise",
+                     "min": 0.50, "max": 0.95, "default": 0.65},
+    "use_reads": {"type": "boolean", "default": True},
+    "preset": {"type": "choice", "options": ["tight", "wide"], "default": "tight"},
+}
+```
+
+Numeric controls can use `number` or `integer`. In your bot, read settings from
+`state.parameters`, with a fallback to your declared defaults for local matches.
+During a play round, use **Live strategy** to apply a setting change at your
+bot's next hand. Everyone on your team can make changes. Each uploaded version
+starts with its own defaults, and tuning carries across rounds for that version.
+
+Open **Round results and data** to download a summary CSV or a ZIP with hands,
+actions, showdowns, settings history and a data dictionary. Use **Refresh** in
+your recent hands to compare the latest results by bot version and revision.
+
+## 6. Prediction market
+
+Open **Prediction market** with your personal code. Each participant starts
+with 1,000 play credits, separate from tournament chips. Each table number
+offers a YES/NO market on whether its last completed hand of the round reaches
+a 20-big-blind pot. Table numbers persist across reseats.
+
+Create or return a complete YES/NO pair for 100 credits. You can offer one
+share for 1–99 credits or buy another participant's offer. Trading closes
+two minutes before the round ends (earlier relative to short rehearsal rounds).
+Winning shares pay 100 credits each, and losing shares pay zero. If the
+table completes no hands, both sides pay 50 credits.
+
+## 7. Fair play
+
+One bot per team. Bots must make their own decisions. Teams can tune declared settings through the dashboard between hands. Any attempt to attack the sandbox, the server, or other teams' bots disqualifies the team. Organizers may disable a bot that harms the event.
