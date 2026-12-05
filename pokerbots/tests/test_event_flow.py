@@ -42,8 +42,8 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
     monkeypatch.setenv("PB_DATA_DIR", str(tmp_path))
     schedule = tmp_path / "schedule.yaml"
     source = (ROOT / "schedules" / "two_day.yaml").read_text()
-    assert "decision_seconds: [5, 20]" in source
-    schedule.write_text(source.replace("decision_seconds: [5, 20]", "decision_seconds: null"))
+    assert "decision_seconds: [0.7143, 2.8571]" in source
+    schedule.write_text(source.replace("decision_seconds: [0.7143, 2.8571]", "decision_seconds: null"))
     monkeypatch.setenv("PB_SCHEDULE", str(schedule))
     monkeypatch.setenv("PB_BACKEND", "local")
     monkeypatch.setenv("PB_ALLOW_INSECURE_LOCAL", "1")
