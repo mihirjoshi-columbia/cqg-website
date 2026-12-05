@@ -5,7 +5,7 @@ defaults:
   big_blind: 100
   starting_stack: 10000
   max_rebuys: 50
-  decision_seconds: [0.7143, 2.8571]
+  decision_seconds: [0.07143, 0.28571]
   prediction_market: true
   time_limit: 1.0
   min_hand_seconds: 0.3
