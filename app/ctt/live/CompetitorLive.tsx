@@ -25,6 +25,15 @@ function LiveDot({ ok }: { ok: boolean }) {
     );
 }
 
+// A maximum this large means "no limit", so it isn't shown.
+const HUGE_BID = 100_000;
+const rangeText = (a: { minBid: number; maxBid: number }) =>
+    a.maxBid >= HUGE_BID ? `a whole number of at least ${a.minBid}` : `a whole number from ${a.minBid} to ${a.maxBid}`;
+const mmss = (ms: number) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
 async function postBid(slug: string, auctionId: string, amount: number): Promise<ActionResult> {
     try {
         const res = await fetch(`/api/ctt-live/${slug}/bid`, {
@@ -50,7 +59,7 @@ function BidForm({ view, slug, onSubmitted }: { view: CompetitorView; slug: stri
         setError(null);
         const n = Number(amount);
         if (!/^\d+$/.test(amount.trim()) || n < a.minBid || n > a.maxBid) {
-            setError(`Enter a whole number from ${a.minBid} to ${a.maxBid}.`);
+            setError(`Enter ${rangeText(a)}.`);
             return;
         }
         setConfirming(n);
@@ -97,14 +106,14 @@ function BidForm({ view, slug, onSubmitted }: { view: CompetitorView; slug: stri
                     type="text"
                     inputMode="numeric"
                     autoComplete="off"
-                    placeholder={`${a.minBid}–${a.maxBid}`}
+                    placeholder={a.maxBid >= HUGE_BID ? "Credits" : `${a.minBid}–${a.maxBid}`}
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
                 />
                 <button type="submit" className="btn-cqg btn-pink btn-sm w-fit">Submit bid</button>
             </div>
             <span className="field-hint">
-                Whole number from {a.minBid} to {a.maxBid}. Anyone on your team can submit, and the first bid is final.
+                Bid {rangeText(a)}. Anyone on your team can submit, and the first bid is final.
             </span>
             {error && <div className="form-banner form-banner-error" role="alert">{error}</div>}
         </form>
@@ -124,10 +133,19 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
     let body: React.ReactNode;
 
     if (a.status === "open") {
+        const timed = a.closesAt !== null;
+        const paused = a.pausedMs !== null;
+        const left = paused ? a.pausedMs! : (a.closesAt ?? 0) - now;
         tag = (
             <div className="flex items-center gap-3 flex-wrap">
-                <span className="tag tag-lime w-fit">Bidding open</span>
-                <span className="text-ink-faint text-xs font-mono">Open for {elapsed(now - a.openedAt)}</span>
+                <span className={`tag ${paused ? "tag-outline" : "tag-lime"} w-fit`}>{paused ? "Bidding paused" : "Bidding open"}</span>
+                {timed ? (
+                    <span className="font-mono font-bold text-navy" style={{ fontSize: "1.7rem", lineHeight: 1 }} aria-live="off">
+                        {left > 0 ? mmss(left) : "0:00"} <span className="text-xs font-sans font-semibold text-ink-faint">{paused ? "left when it resumes" : "left"}</span>
+                    </span>
+                ) : (
+                    <span className="text-ink-faint text-xs font-mono">Open for {elapsed(now - a.openedAt)}</span>
+                )}
             </div>
         );
         body = a.bid ? (
@@ -140,8 +158,12 @@ function CurrentAuction({ view, slug, now, onSubmitted }: { view: CompetitorView
                     {a.bid.amount} <span className="text-base font-sans font-semibold text-ink-soft">credits</span>
                 </p>
                 {bidLine}
-                <p className="text-ink-faint text-sm">Waiting for organizers to close bidding.</p>
+                <p className="text-ink-faint text-sm">{timed ? "Bidding closes when the countdown ends." : "Waiting for organizers to close bidding."}</p>
             </div>
+        ) : paused ? (
+            <p className="text-navy text-sm border-t border-line pt-3">Organizers have paused bidding. You can bid again when the countdown resumes.</p>
+        ) : timed && left <= 0 ? (
+            <p className="text-navy text-sm border-t border-line pt-3">Time&apos;s up. Bidding is closing.</p>
         ) : (
             <BidForm view={view} slug={slug} onSubmitted={onSubmitted} />
         );

@@ -28,12 +28,14 @@ export default function AdminLive({
     state,
     refreshSeconds,
     hostConsole,
+    preset,
 }: {
     game: Game;
     tab: string;
     state: State;
     refreshSeconds: number | null;
     hostConsole: HostConsoleInfo | null;
+    preset: { name: string; titles: string[] } | null;
 }) {
     const router = useRouter();
     const refresh = () => router.refresh();
@@ -74,13 +76,13 @@ export default function AdminLive({
             ) : tab === "archived" ? (
                 <ArchivedRunsPanel state={state} />
             ) : !scoped ? (
-                <StartRunCard gameId={game.id} state={state} refresh={refresh} />
+                <StartRunCard gameId={game.id} state={state} preset={preset} refresh={refresh} />
             ) : tab === "teams" ? (
                 <TeamsPanel state={scoped} run={run!} refresh={refresh} />
             ) : tab === "fees" ? (
                 <FeesPanel state={scoped} />
             ) : (
-                <AuctionsPanel gameId={game.id} state={scoped} refresh={refresh} />
+                <AuctionsPanel gameId={game.id} state={scoped} preset={preset} refresh={refresh} />
             )}
         </div>
     );

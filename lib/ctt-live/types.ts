@@ -54,6 +54,10 @@ export interface Auction {
     maxBid: number;
     rankMessages: string[]; // drafted ahead, one per rank 1..winners
     boardKey: string | null; // the dashboard row its information belongs to
+    durationSeconds: number | null; // countdown length; null = closed by hand
+    autoPublish: boolean; // results go out by themselves when the countdown ends
+    closesAt: number | null; // database time the countdown ends
+    pausedMs: number | null; // time left while paused (bids refused)
     status: AuctionStatus;
     createdAt: number;
     openedAt: number | null;
@@ -168,6 +172,9 @@ export interface CompetitorView {
         status: Exclude<AuctionStatus, "draft">;
         openedAt: number;
         closedAt: number | null;
+        closesAt: number | null; // countdown end (server time); null = no countdown
+        pausedMs: number | null; // countdown paused with this much left; bids are refused
+        durationSeconds: number | null;
         bid: { amount: number; byName: string; byMe: boolean; at: number } | null;
         result: { won: true; rank: number; amount: number; message: string; editedAt: number | null } | { won: false } | null;
     } | null;
@@ -189,6 +196,24 @@ export interface CompetitorView {
 export interface HostConsoleInfo {
     fileName: string;
     updatedAt: number;
+}
+
+// An auction an uploaded host console offers as a ready-made draft (its "default auctions").
+export interface PresetAuction {
+    title: string;
+    description: string;
+    winners: number;
+    minBid: number;
+    maxBid: number;
+    rankMessages: string[];
+    boardKey: string | null;
+    durationSeconds: number | null;
+    autoPublish: boolean;
+}
+
+export interface AuctionPreset {
+    name: string;
+    auctions: PresetAuction[];
 }
 
 export type ActionResult = { ok: true; note?: string } | { ok: false; error: string };

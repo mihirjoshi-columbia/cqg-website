@@ -79,11 +79,21 @@ export function CurrentRunBanner({ run, state, refresh }: { run: Run; state: Sta
 }
 
 // Shown when no run is current.
-export function StartRunCard({ gameId, state, refresh }: { gameId: string; state: State; refresh: Refresh }) {
+export function StartRunCard({
+    gameId,
+    state,
+    preset,
+    refresh,
+}: {
+    gameId: string;
+    state: State;
+    preset: { name: string; titles: string[] } | null;
+    refresh: Refresh;
+}) {
     const archived = state.runs.filter((r) => r.gameId === gameId && r.status === "archived").sort((a, b) => b.createdAt - a.createdAt);
     const [name, setName] = useState("");
     const [kind, setKind] = useState<RunKind>("test");
-    const [copyFrom, setCopyFrom] = useState(archived[0]?.id ?? "");
+    const [copyFrom, setCopyFrom] = useState(preset ? "preset" : archived[0]?.id ?? "");
     const [error, setError] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
     const drafts = (runId: string) => state.auctions.filter((a) => a.runId === runId).length;
@@ -132,13 +142,22 @@ export function StartRunCard({ gameId, state, refresh }: { gameId: string; state
                         <label className="field-label" htmlFor="copy_from">Copy auction drafts from</label>
                         <select id="copy_from" className="field-select" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
                             <option value="">Nothing (start empty)</option>
+                            {preset && (
+                                <option value="preset">
+                                    {preset.name} ({preset.titles.length} auction{preset.titles.length === 1 ? "" : "s"}, from the host console)
+                                </option>
+                            )}
                             {archived.map((r) => (
                                 <option key={r.id} value={r.id}>
                                     {r.name} ({drafts(r.id)} auction{drafts(r.id) === 1 ? "" : "s"})
                                 </option>
                             ))}
                         </select>
-                        <span className="field-hint">Copies each auction&apos;s name, description, limits and rank messages as fresh drafts. Bids and results aren&apos;t copied.</span>
+                        <span className="field-hint">
+                            {copyFrom === "preset"
+                                ? `Adds the uploaded host console's auctions as drafts: ${preset?.titles.join(", ")}. Each opens when the console starts its bidding timer, runs on a countdown, and sends results to the top bids by itself.`
+                                : "Copies each auction's name, description, limits, countdown and rank messages as fresh drafts. Bids and results aren't copied."}
+                        </span>
                     </div>
                     {error && <div className="form-banner form-banner-error">{error}</div>}
                     <button type="submit" className="btn-cqg btn-pink btn-sm w-fit" disabled={busy}>{busy ? "Starting…" : "Start run"}</button>

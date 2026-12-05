@@ -160,6 +160,7 @@ export interface CttLiveHostConsole {
     file_name: string;
     updated_at: string;
     updated_by: string | null;
+    auction_preset: unknown; // 0029: {name, auctions} read from the page at upload, or null
 }
 
 export interface CttLiveBoard {
@@ -208,6 +209,10 @@ export interface CttLiveAuction {
     max_bid: number;
     rank_messages: string[];
     board_key: string | null;
+    duration_seconds: number | null; // 0029: countdown length; null = no countdown
+    closes_at: string | null;
+    paused_remaining_ms: number | null; // set while the countdown is paused
+    auto_publish: boolean; // send rank_messages to the winners when the countdown ends
     status: CttLiveAuctionStatus;
     created_at: string;
     opened_at: string | null;
@@ -434,7 +439,7 @@ export interface Database {
             };
             ctt_live_host_consoles: {
                 Row: CttLiveHostConsole;
-                Insert: Pick<CttLiveHostConsole, "game_id" | "html" | "file_name"> & Partial<Pick<CttLiveHostConsole, "updated_at" | "updated_by">>;
+                Insert: Pick<CttLiveHostConsole, "game_id" | "html" | "file_name"> & Partial<Pick<CttLiveHostConsole, "updated_at" | "updated_by" | "auction_preset">>;
                 Update: Partial<Omit<CttLiveHostConsole, "game_id">>;
                 Relationships: [];
             };
@@ -466,7 +471,7 @@ export interface Database {
             ctt_live_auctions: {
                 Row: CttLiveAuction;
                 Insert: Pick<CttLiveAuction, "run_id" | "title" | "description" | "winners" | "min_bid" | "max_bid" | "rank_messages"> &
-                    Partial<Pick<CttLiveAuction, "status" | "opened_at" | "board_key">>;
+                    Partial<Pick<CttLiveAuction, "status" | "opened_at" | "board_key" | "duration_seconds" | "auto_publish">>;
                 Update: Partial<CttLiveAuction>;
                 Relationships: [];
             };
@@ -595,6 +600,14 @@ export interface Database {
             ctt_live_close_auction: {
                 Args: { p_auction_id: string };
                 Returns: undefined;
+            };
+            ctt_live_auction_clock: {
+                Args: { p_auction_id: string; p_action: string; p_seconds: number | null };
+                Returns: Json;
+            };
+            ctt_live_finish_due: {
+                Args: { p_run_id: string };
+                Returns: number;
             };
             ctt_live_publish_results: {
                 Args: { p_auction_id: string; p_messages: Record<string, string> };

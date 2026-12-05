@@ -17,6 +17,7 @@ import type {
     Database,
 } from "@/lib/supabase/types";
 import type { Board, BoardInfo, CompetitorResponse, Game, HostConsoleInfo, HubGame, Person, State } from "./types";
+import { storedPreset } from "./preset";
 
 type Admin = SupabaseClient<Database>;
 
@@ -50,6 +51,19 @@ export async function loadHostConsoleInfo(admin: Admin, gameId: string): Promise
         .overrideTypes<Pick<CttLiveHostConsole, "file_name" | "updated_at">, { merge: false }>();
     if (error) throw error;
     return data ? { fileName: data.file_name, updatedAt: msNow(data.updated_at) } : null;
+}
+
+// The names of the uploaded console's default auctions (for the "Add default auctions" buttons).
+export async function loadPresetSummary(admin: Admin, gameId: string): Promise<{ name: string; titles: string[] } | null> {
+    const { data, error } = await admin
+        .from("ctt_live_host_consoles")
+        .select("auction_preset")
+        .eq("game_id", gameId)
+        .maybeSingle()
+        .overrideTypes<Pick<CttLiveHostConsole, "auction_preset">, { merge: false }>();
+    if (error) return null; // e.g. before migration 0029: just no button
+    const preset = storedPreset(data?.auction_preset);
+    return preset ? { name: preset.name, titles: preset.auctions.map((a) => a.title) } : null;
 }
 
 // ---------- People ----------
@@ -144,6 +158,12 @@ export async function loadAdminState(admin: Admin, opts: { gameId: string | null
     if (runError) throw runError;
     const runs = runRows ?? [];
     const runIds = runs.map((r) => r.id);
+    // An auction whose countdown ran out closes (and sends its results) before the admin sees it.
+    const currentRun = opts.gameId ? runs.find((r) => r.status === "current") : null;
+    if (currentRun) {
+        const { error } = await callRpc(admin, "ctt_live_finish_due", { p_run_id: currentRun.id });
+        if (error) console.error("[ctt-live] finish_due:", error);
+    }
     if (!runIds.length) {
         return { games, runs: [], people: opts.directory ? await loadDirectory(admin) : [], teams: [], auctions: [], bids: [], awards: [], boards: [] };
     }
@@ -219,6 +239,10 @@ export async function loadAdminState(admin: Admin, opts: { gameId: string | null
             maxBid: a.max_bid,
             rankMessages: a.rank_messages ?? [],
             boardKey: a.board_key ?? null,
+            durationSeconds: a.duration_seconds ?? null,
+            autoPublish: a.auto_publish ?? false,
+            closesAt: ms(a.closes_at ?? null),
+            pausedMs: a.paused_remaining_ms ?? null,
             status: a.status,
             createdAt: msNow(a.created_at),
             openedAt: ms(a.opened_at),

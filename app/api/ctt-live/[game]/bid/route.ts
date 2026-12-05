@@ -34,6 +34,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ game: s
     const code = error.message.split(":")[0];
     if (code === "not_found") return reply({ ok: false, error: "Not found." }, 404);
     if (code === "closed") return reply({ ok: false, error: "Bidding has closed for this auction." }, 409);
+    if (code === "paused") return reply({ ok: false, error: "Bidding is paused. Submit again when it resumes." }, 409);
     if (code === "already_bid" || code === "out_of_range") {
         const view = await loadCompetitorView(admin, userId, game);
         const current = view.visible && view.current?.id === auctionId ? view.current : null;
@@ -41,7 +42,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ game: s
             return reply({ ok: false, error: `Your team already bid ${current.bid.amount} (submitted by ${current.bid.byName}).` }, 409);
         }
         if (code === "out_of_range" && current) {
-            return reply({ ok: false, error: `Bids must be a whole number from ${current.minBid} to ${current.maxBid}.` }, 400);
+            const range = current.maxBid >= 100_000 ? `a whole number of at least ${current.minBid}` : `a whole number from ${current.minBid} to ${current.maxBid}`;
+            return reply({ ok: false, error: `Bids must be ${range}.` }, 400);
         }
         return reply({ ok: false, error: code === "already_bid" ? "Your team has already bid." : "That bid is out of range." }, 409);
     }

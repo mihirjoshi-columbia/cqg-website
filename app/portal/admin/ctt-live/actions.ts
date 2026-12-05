@@ -7,8 +7,9 @@
 import type { PostgrestError } from "@supabase/supabase-js";
 import { requireAdmin } from "@/lib/admin";
 import { callRpc, insertRow, insertRows, updateRow } from "@/lib/supabase/helpers";
-import type { CttLiveAuction, CttLiveRun, CttLiveTeam } from "@/lib/supabase/types";
-import type { ActionResult, RunKind } from "@/lib/ctt-live/types";
+import type { CttLiveAuction, CttLiveHostConsole, CttLiveRun, CttLiveTeam } from "@/lib/supabase/types";
+import type { ActionResult, PresetAuction, RunKind } from "@/lib/ctt-live/types";
+import { checkAuction, readPreset, storedPreset } from "@/lib/ctt-live/preset";
 
 type Ctx = Awaited<ReturnType<typeof requireAdmin>>;
 type Payload = Record<string, unknown>;
@@ -101,18 +102,47 @@ async function uploadHostConsole(ctx: Ctx, p: Payload): Promise<ActionResult> {
     if (!html.trim()) return fail("That file is empty.");
     if (html.length > MAX_CONSOLE_CHARS) return fail("That file is too large (4 MB at most).");
     if (!/<html[\s>]/i.test(html.slice(0, 5000))) return fail("That doesn't look like an HTML page.");
+    const preset = readPreset(html);
+    if (typeof preset === "string") return fail(preset);
     const { error } = await ctx.admin
         .from("ctt_live_host_consoles")
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .upsert({ game_id: gameId, html, file_name: fileName, updated_at: nowIso(), updated_by: ctx.profile.id } as any, { onConflict: "game_id" });
+        .upsert({ game_id: gameId, html, file_name: fileName, auction_preset: preset, updated_at: nowIso(), updated_by: ctx.profile.id } as any, { onConflict: "game_id" });
     if (error) return dbError("uploadHostConsole", error);
-    return { ok: true, note: `Uploaded ${fileName || "the host console"}.` };
+    const extra = preset ? ` It offers ${preset.auctions.length} default auction${preset.auctions.length === 1 ? "" : "s"} ("${preset.name}").` : "";
+    return { ok: true, note: `Uploaded ${fileName || "the host console"}.${extra}` };
 }
 
 async function removeHostConsole(ctx: Ctx, p: Payload): Promise<ActionResult> {
     const { error } = await ctx.admin.from("ctt_live_host_consoles").delete().eq("game_id", str(p.gameId));
     if (error) return dbError("removeHostConsole", error);
     return { ok: true, note: "Removed the host console." };
+}
+
+// The default auctions of a game's uploaded host console, if it has any.
+async function gamePreset(ctx: Ctx, gameId: string) {
+    const { data } = await ctx.admin
+        .from("ctt_live_host_consoles")
+        .select("auction_preset")
+        .eq("game_id", gameId)
+        .maybeSingle()
+        .overrideTypes<Pick<CttLiveHostConsole, "auction_preset">, { merge: false }>();
+    return storedPreset(data?.auction_preset);
+}
+
+function auctionRow(runId: string, a: PresetAuction) {
+    return {
+        run_id: runId,
+        title: a.title,
+        description: a.description,
+        winners: a.winners,
+        min_bid: a.minBid,
+        max_bid: a.maxBid,
+        rank_messages: a.rankMessages,
+        board_key: a.boardKey,
+        duration_seconds: a.durationSeconds,
+        auto_publish: a.autoPublish,
+    };
 }
 
 // ---------- Runs ----------
@@ -137,7 +167,14 @@ async function startRun(ctx: Ctx, p: Payload): Promise<ActionResult> {
     if (error || !run) return dbError("startRun", error);
 
     let copied = 0;
-    if (copyFrom) {
+    if (copyFrom === "preset") {
+        const preset = await gamePreset(ctx, gameId);
+        if (preset) {
+            const { error: copyError } = await insertRows(ctx.admin, "ctt_live_auctions", preset.auctions.map((a) => auctionRow(run.id, a)));
+            if (copyError) return dbError("startRun preset", copyError);
+            copied = preset.auctions.length;
+        }
+    } else if (copyFrom) {
         const source = await runById(ctx, copyFrom);
         if (source && source.game_id === gameId) {
             const { data: drafts } = await ctx.admin
@@ -155,6 +192,8 @@ async function startRun(ctx: Ctx, p: Payload): Promise<ActionResult> {
                 max_bid: a.max_bid,
                 rank_messages: a.rank_messages,
                 board_key: a.board_key,
+                duration_seconds: a.duration_seconds ?? null,
+                auto_publish: a.auto_publish ?? false,
             }));
             if (rows.length) {
                 const { error: copyError } = await insertRows(ctx.admin, "ctt_live_auctions", rows);
@@ -272,34 +311,7 @@ async function removeMember(ctx: Ctx, p: Payload): Promise<ActionResult> {
 
 // ---------- Auctions ----------
 
-interface AuctionInput {
-    title: string;
-    description: string;
-    winners: number;
-    minBid: number;
-    maxBid: number;
-    rankMessages: string[];
-    boardKey: string | null;
-}
-
-function readInput(raw: unknown): AuctionInput | string {
-    const x = (raw ?? {}) as Record<string, unknown>;
-    const input: AuctionInput = {
-        title: str(x.title).trim(),
-        description: str(x.description).trim(),
-        winners: Number(x.winners),
-        minBid: Number(x.minBid),
-        maxBid: Number(x.maxBid),
-        rankMessages: Array.isArray(x.rankMessages) ? x.rankMessages.map((m) => str(m)) : [],
-        boardKey: str(x.boardKey).trim().slice(0, 60) || null,
-    };
-    if (!input.title) return "Give the auction a name.";
-    if (!Number.isInteger(input.winners) || input.winners < 1 || input.winners > 20) return "Winners must be a whole number from 1 to 20.";
-    if (!Number.isInteger(input.minBid) || !Number.isInteger(input.maxBid) || input.minBid < 0 || input.maxBid < input.minBid)
-        return "Bids need a whole-number minimum and a maximum at least as large.";
-    input.rankMessages = Array.from({ length: input.winners }, (_, i) => input.rankMessages[i] ?? "");
-    return input;
-}
+const readInput = checkAuction;
 
 async function activatedTeamCount(ctx: Ctx, runId: string): Promise<number> {
     const { count } = await ctx.admin.from("ctt_live_teams").select("id", { count: "exact", head: true }).eq("run_id", runId).not("activated_at", "is", null);
@@ -312,19 +324,17 @@ async function saveAuction(ctx: Ctx, p: Payload): Promise<ActionResult> {
     const input = readInput(p.input);
     if (typeof input === "string") return fail(input);
     const start = p.start === true;
+    // With a countdown, the auction is saved as a draft and then started by the database clock.
+    const timed = start && input.durationSeconds !== null;
+    const { run_id: _run, ...base } = auctionRow(run.id, input);
+    void _run;
     const fields = {
-        title: input.title,
-        description: input.description,
-        winners: input.winners,
-        min_bid: input.minBid,
-        max_bid: input.maxBid,
-        rank_messages: input.rankMessages,
-        board_key: input.boardKey,
-        ...(start ? { status: "open" as const, opened_at: nowIso() } : {}),
+        ...base,
+        ...(start && !timed ? { status: "open" as const, opened_at: nowIso() } : {}),
     };
 
     let error: PostgrestError | null;
-    const id = str(p.id);
+    let id = str(p.id);
     if (id) {
         const found = await editableAuction(ctx, id);
         if (isResult(found)) return found;
@@ -336,11 +346,23 @@ async function saveAuction(ctx: Ctx, p: Payload): Promise<ActionResult> {
             .eq("id", id)
             .eq("status", "draft"));
     } else {
-        ({ error } = await insertRow(ctx.admin, "ctt_live_auctions", { run_id: run.id, ...fields }));
+        const inserted = await ctx.admin
+            .from("ctt_live_auctions")
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            .insert({ run_id: run.id, ...fields } as any)
+            .select("id")
+            .single()
+            .overrideTypes<{ id: string }, { merge: false }>();
+        error = inserted.error;
+        id = inserted.data?.id ?? "";
     }
     if (isUnique(error)) return fail("Another auction is open. Close it first.");
     if (error) return dbError("saveAuction", error);
     if (!start) return { ok: true, note: "Draft saved." };
+    if (timed) {
+        const r = await callRpc(ctx.admin, "ctt_live_auction_clock", { p_auction_id: id, p_action: "start", p_seconds: null });
+        if (r.error) return clockError("saveAuction start", r.error);
+    }
     const active = await activatedTeamCount(ctx, run.id);
     return { ok: true, note: `${input.title} is live for ${active} activated team${active === 1 ? "" : "s"}.` };
 }
@@ -367,9 +389,11 @@ async function reopenAuction(ctx: Ctx, p: Payload): Promise<ActionResult> {
     const a = await editableAuction(ctx, str(p.id));
     if (isResult(a)) return a;
     if (a.status !== "closed") return fail("Only a closed auction whose results haven't been sent can be reopened.");
+    // A countdown restarts at its full length (it had run out, or the database would close it again).
+    const restart = a.duration_seconds ? { closes_at: new Date(Date.now() + a.duration_seconds * 1000).toISOString(), paused_remaining_ms: null } : {};
     const { error } = await ctx.admin
         .from("ctt_live_auctions")
-        .update({ status: "open", closed_at: null } as never)
+        .update({ status: "open", closed_at: null, ...restart } as never)
         .eq("id", a.id)
         .eq("status", "closed");
     if (isUnique(error)) return fail("Another auction is open.");
@@ -406,6 +430,56 @@ async function editAward(ctx: Ctx, p: Payload): Promise<ActionResult> {
     if (error) return dbError("editAward", error);
     if (!data?.length) return fail("No result for that team.");
     return { ok: true };
+}
+
+function clockError(where: string, e: PostgrestError): ActionResult {
+    const code = e.message.split(":")[0];
+    const known: Record<string, string> = {
+        another_open: "Another auction is open. Close it first.",
+        not_draft: "That auction has already started.",
+        not_open: "That auction isn't open any more.",
+        no_timer: "That auction has no countdown. Close it with Close bidding.",
+        bad_seconds: "That's not a usable number of seconds.",
+    };
+    return known[code] ? fail(known[code]) : dbError(where, e);
+}
+
+// The countdown of an open auction: pause (bids refused), resume, add time, or end now.
+async function auctionClock(ctx: Ctx, p: Payload): Promise<ActionResult> {
+    const a = await editableAuction(ctx, str(p.id));
+    if (isResult(a)) return a;
+    const op = str(p.op);
+    if (!["pause", "resume", "extend", "finish"].includes(op)) return fail("Unknown countdown action.");
+    const seconds = op === "extend" ? Number(p.seconds) : null;
+    const { data, error } = await callRpc(ctx.admin, "ctt_live_auction_clock", { p_auction_id: a.id, p_action: op, p_seconds: seconds });
+    if (error) return clockError("auctionClock", error);
+    const status = (data as { status?: string } | null)?.status;
+    if (op === "finish")
+        return {
+            ok: true,
+            note: status === "published" ? "Bidding closed and results sent." : status === "needs_messages" ? "Bidding closed. Some rank messages are empty: write them below and send." : "Bidding closed.",
+        };
+    return { ok: true };
+}
+
+// Adds the host console's default auctions to the current run as drafts (skipping any already there).
+async function addPresetAuctions(ctx: Ctx, p: Payload): Promise<ActionResult> {
+    const gameId = str(p.gameId);
+    const run = await currentRunOfGame(ctx, gameId);
+    if (!run) return fail("Start a run first.");
+    const preset = await gamePreset(ctx, gameId);
+    if (!preset) return fail("The uploaded host console has no default auctions. Upload the latest file on the Host console tab.");
+    const { data: existing } = await ctx.admin
+        .from("ctt_live_auctions")
+        .select("title, board_key")
+        .eq("run_id", run.id)
+        .overrideTypes<{ title: string; board_key: string | null }[], { merge: false }>();
+    const have = new Set((existing ?? []).map((a) => a.board_key ?? `title:${a.title}`));
+    const rows = preset.auctions.filter((a) => !have.has(a.boardKey ?? `title:${a.title}`)).map((a) => auctionRow(run.id, a));
+    if (!rows.length) return { ok: true, note: `All of ${preset.name} are already in this run.` };
+    const { error } = await insertRows(ctx.admin, "ctt_live_auctions", rows);
+    if (error) return dbError("addPresetAuctions", error);
+    return { ok: true, note: `Added ${rows.length} draft${rows.length === 1 ? "" : "s"} from ${preset.name}.` };
 }
 
 // Test runs only: random bids for activated teams that haven't bid, to rehearse with few people.
@@ -459,6 +533,8 @@ const ACTIONS: Record<string, (ctx: Ctx, p: Payload) => Promise<ActionResult>> =
     deleteDraft,
     closeAuction,
     reopenAuction,
+    auctionClock,
+    addPresetAuctions,
     publishResults,
     editAward,
     simulateBids,

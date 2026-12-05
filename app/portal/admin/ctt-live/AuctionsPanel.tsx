@@ -31,9 +31,43 @@ interface FormValues {
     maxBid: number;
     rankMessages: string[];
     boardKey: string | null;
+    durationSeconds: number | null;
+    autoPublish: boolean;
 }
 
-const EMPTY: FormValues = { id: null, title: "", description: "", winners: 5, minBid: 1, maxBid: 30, rankMessages: ["", "", "", "", ""], boardKey: null };
+const EMPTY: FormValues = {
+    id: null,
+    title: "",
+    description: "",
+    winners: 5,
+    minBid: 1,
+    maxBid: 30,
+    rankMessages: ["", "", "", "", ""],
+    boardKey: null,
+    durationSeconds: null,
+    autoPublish: false,
+};
+
+const toForm = (d: Auction): FormValues => ({
+    id: d.id,
+    title: d.title,
+    description: d.description,
+    winners: d.winners,
+    minBid: d.minBid,
+    maxBid: d.maxBid,
+    rankMessages: d.rankMessages,
+    boardKey: d.boardKey,
+    durationSeconds: d.durationSeconds,
+    autoPublish: d.autoPublish,
+});
+
+// Bids are effectively unlimited above this; the competitor page then shows no maximum.
+const HUGE_BID = 100_000;
+const bidRange = (a: { minBid: number; maxBid: number }) => (a.maxBid >= HUGE_BID ? `${a.minBid}+` : `${a.minBid}–${a.maxBid}`);
+const mmss = (ms: number) => {
+    const s = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 
 type RowOption = { key: string; label: string };
 
@@ -107,6 +141,32 @@ function AuctionForm({
                 </div>
             </div>
 
+            <div className="grid gap-3" style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr)" }}>
+                <div className="field">
+                    <label className="field-label" htmlFor="a_dur">Countdown (s)</label>
+                    <input
+                        id="a_dur"
+                        className="field-input"
+                        type="number"
+                        min={5}
+                        max={3600}
+                        placeholder="None"
+                        value={v.durationSeconds ?? ""}
+                        onChange={(e) => {
+                            const n = parseInt(e.target.value, 10);
+                            setV({ ...v, durationSeconds: Number.isFinite(n) ? n : null, autoPublish: Number.isFinite(n) ? v.autoPublish : false });
+                        }}
+                    />
+                </div>
+                <label className="flex items-center gap-2 text-sm text-ink-soft self-end pb-2">
+                    <input type="checkbox" checked={v.autoPublish} disabled={v.durationSeconds === null} onChange={(e) => setV({ ...v, autoPublish: e.target.checked })} />
+                    Close and send results automatically when the countdown ends
+                </label>
+            </div>
+            <span className="field-hint -mt-2">
+                With a countdown, bidding closes by itself at zero, and you can pause it, add time or end it early. Without one, you close bidding by hand.
+            </span>
+
             <div className="field">
                 <label className="field-label" htmlFor="a_row">Dashboard row (optional)</label>
                 <select id="a_row" className="field-input" value={v.boardKey ?? ""} onChange={(e) => setV({ ...v, boardKey: e.target.value || null })}>
@@ -176,6 +236,17 @@ function OpenAuction({ gameId, a, state, refresh }: { gameId: string; a: Auction
     const pct = teams.length ? Math.round((bids.length / teams.length) * 100) : 0;
 
     const testRun = state.runs.find((r) => r.id === a.runId)?.kind === "test";
+    const timed = a.closesAt !== null;
+    const left = a.pausedMs ?? (a.closesAt ?? 0) - now;
+
+    async function clockOp(op: "pause" | "resume" | "extend" | "finish", seconds?: number) {
+        if (op === "finish" && !window.confirm(`End bidding for "${a.title}" now?${a.autoPublish ? " Results go to the top bids straight away." : ""}`)) return;
+        setBusy(true);
+        const r = await act("auctionClock", { id: a.id, op, seconds });
+        setBusy(false);
+        setMsg(r.ok ? (r.note ? { ok: true, text: r.note } : null) : { ok: false, text: r.error });
+        refresh();
+    }
 
     // Test runs only: random bids for the activated teams that haven't bid, to rehearse closing and
     // sending results with only a few people.
@@ -201,17 +272,35 @@ function OpenAuction({ gameId, a, state, refresh }: { gameId: string; a: Auction
         <Card>
             <div className="flex items-center justify-between gap-3 flex-wrap">
                 <div className="flex items-center gap-3">
-                    <span className="tag tag-lime">Open</span>
-                    <span className="font-mono text-sm text-navy">{elapsed(now - (a.openedAt ?? now))}</span>
+                    <span className={`tag ${a.pausedMs !== null ? "tag-outline" : "tag-lime"}`}>{a.pausedMs !== null ? "Paused · bids refused" : "Open"}</span>
+                    {timed ? (
+                        <span className="font-mono font-bold text-navy" style={{ fontSize: "1.6rem" }}>{left > 0 ? mmss(left) : "Closing…"}</span>
+                    ) : (
+                        <span className="font-mono text-sm text-navy">{elapsed(now - (a.openedAt ?? now))}</span>
+                    )}
                 </div>
-                <button type="button" onClick={close} disabled={busy} className="btn-cqg btn-pink btn-sm">
-                    {busy ? "Closing…" : "Close bidding"}
-                </button>
+                {timed ? (
+                    <div className="flex gap-2 flex-wrap">
+                        {a.pausedMs !== null ? (
+                            <button type="button" onClick={() => clockOp("resume")} disabled={busy} className="btn-cqg btn-outline-navy btn-sm">Resume bidding</button>
+                        ) : (
+                            <button type="button" onClick={() => clockOp("pause")} disabled={busy} className="btn-cqg btn-outline-navy btn-sm">Pause bidding</button>
+                        )}
+                        <button type="button" onClick={() => clockOp("extend", 15)} disabled={busy} className="btn-cqg btn-outline-navy btn-sm">+15 s</button>
+                        <button type="button" onClick={() => clockOp("extend", 60)} disabled={busy} className="btn-cqg btn-outline-navy btn-sm">+60 s</button>
+                        <button type="button" onClick={() => clockOp("finish")} disabled={busy} className="btn-cqg btn-pink btn-sm">End bidding now</button>
+                    </div>
+                ) : (
+                    <button type="button" onClick={close} disabled={busy} className="btn-cqg btn-pink btn-sm">
+                        {busy ? "Closing…" : "Close bidding"}
+                    </button>
+                )}
             </div>
             <div>
                 <h2 className="font-display font-extrabold text-xl text-navy">{a.title}</h2>
                 <p className="text-ink-faint text-xs font-mono mt-1">
-                    Top {a.winners} win · bids {a.minBid}–{a.maxBid} · opened {clock(a.openedAt ?? now)}
+                    Top {a.winners} win · bids {bidRange(a)} · opened {clock(a.openedAt ?? now)}
+                    {timed && (a.autoPublish ? " · results go out automatically at zero" : " · closes at zero; you send results")}
                 </p>
             </div>
             <Banner msg={msg} />
@@ -312,6 +401,11 @@ function ClosedAuction({ a, state, refresh }: { a: Auction; state: State; refres
                 <p className="text-ink-faint text-xs font-mono mt-1">
                     {ranked.length} bids · closed {a.closedAt ? clock(a.closedAt) : ""} · ties go to the earlier bid
                 </p>
+                {a.autoPublish && (
+                    <p className="form-banner form-banner-error mt-2">
+                        Results weren&apos;t sent automatically because a winning rank&apos;s message is empty. Fill in the messages and send.
+                    </p>
+                )}
             </div>
             <Banner msg={msg} />
             <div style={{ overflowX: "auto" }}>
@@ -423,7 +517,17 @@ function PublishedAuction({ a, state, refresh }: { a: Auction; state: State; ref
 }
 
 // ---------- Panel ----------
-export default function AuctionsPanel({ gameId, state, refresh }: { gameId: string; state: State; refresh: Refresh }) {
+export default function AuctionsPanel({
+    gameId,
+    state,
+    preset,
+    refresh,
+}: {
+    gameId: string;
+    state: State;
+    preset: { name: string; titles: string[] } | null;
+    refresh: Refresh;
+}) {
     const [form, setFormState] = useState<FormValues>(EMPTY);
     // Loading a draft (or clearing the form) remounts AuctionForm with the new values.
     const [formKey, setFormKey] = useState(0);
@@ -457,6 +561,12 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
         refresh();
     }
 
+    async function addPreset() {
+        const r = await act("addPresetAuctions", { gameId });
+        setNote(r.ok ? r.note ?? null : r.error);
+        refresh();
+    }
+
     async function removeDraft(d: Auction) {
         if (!window.confirm(`Delete the draft "${d.title}"?`)) return;
         await act("deleteDraft", { id: d.id });
@@ -481,7 +591,14 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
                 )}
 
                 <section>
-                    <h2 className="eyebrow mb-3 block">Drafts</h2>
+                    <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                        <h2 className="eyebrow block">Drafts</h2>
+                        {preset && (
+                            <button type="button" onClick={addPreset} className="btn-cqg btn-outline-navy btn-sm" title={`From the host console: ${preset.titles.join(", ")}`}>
+                                Add {preset.name}
+                            </button>
+                        )}
+                    </div>
                     <div style={{ overflowX: "auto" }}>
                         <table className="data-table">
                             <thead><tr><th>Auction</th><th>Winners</th><th>Bids</th><th>Messages</th><th></th></tr></thead>
@@ -495,14 +612,17 @@ export default function AuctionsPanel({ gameId, state, refresh }: { gameId: stri
                                                 {d.boardKey && <span className="block text-xs text-ink-faint font-mono">Dashboard: {rowLabel(d.boardKey)}</span>}
                                             </td>
                                             <td>{d.winners}</td>
-                                            <td className="font-mono text-xs">{d.minBid}–{d.maxBid}</td>
+                                            <td className="font-mono text-xs">
+                                                {bidRange(d)}
+                                                {d.durationSeconds !== null && <span className="block text-ink-faint">{d.durationSeconds} s{d.autoPublish ? " · auto" : ""}</span>}
+                                            </td>
                                             <td><span className={`tag ${filled === d.winners ? "tag-lime" : "tag-outline"}`}>{filled}/{d.winners}</span></td>
                                             <td>
                                                 <div className="flex items-center gap-3">
                                                     <button type="button" onClick={() => startDraft(d)} disabled={Boolean(open)} className="btn-cqg btn-pink btn-sm" title={open ? "Close the open auction first" : undefined}>
                                                         Start
                                                     </button>
-                                                    <button type="button" onClick={() => setForm({ id: d.id, title: d.title, description: d.description, winners: d.winners, minBid: d.minBid, maxBid: d.maxBid, rankMessages: d.rankMessages, boardKey: d.boardKey })} className="text-sm text-sky-deep font-semibold underline underline-offset-2">
+                                                    <button type="button" onClick={() => setForm(toForm(d))} className="text-sm text-sky-deep font-semibold underline underline-offset-2">
                                                         Edit
                                                     </button>
                                                     <button type="button" onClick={() => removeDraft(d)} className="text-sm font-semibold underline underline-offset-2" style={{ color: "#C23B4A" }}>
