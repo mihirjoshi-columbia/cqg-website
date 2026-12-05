@@ -67,6 +67,18 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
         for person in (team, teammate):
             assert (await person.get("/api/team/me")).json()["team"]["id"] == team_id
 
+        overview = (await admin.get("/api/admin/overview")).json()
+        assert [p["minutes"] for p in overview["phases"] if p["key"].startswith("d1_play")] == [22] * 3
+        assert "Dealer's Choice" in str(overview["phases"])
+        public = (await team.get("/api/team/me")).json()
+        assert public["phase"]["next"] is None
+        assert public["export_rounds"] == []
+        kit = await team.get("/api/team/starter-kit")
+        with zipfile.ZipFile(io.BytesIO(kit.content)) as archive:
+            rules = archive.read("pokerbots-starter/RULES.md").decode()
+        assert "22-minute" in rules
+        assert "Day 2" not in rules and "Dealer's Choice" not in rules
+
         for person in (team, opponent):
             assert (await person.post("/api/team/upload", files={"file": ("test_bot.py", BOT)})).is_success
             await wait_for(person, "/api/team/me", lambda state: state["versions"][0]["status"] == "active")

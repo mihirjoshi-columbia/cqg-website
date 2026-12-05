@@ -204,13 +204,19 @@ async def json_body(request: Request) -> dict:
     return body
 
 
-def version_row(row) -> dict:
+def version_row(row, *, team_view: bool = False) -> dict:
+    report = json.loads(row["report"]) if row["report"] else None
+    if report and team_view:
+        issues = report.pop("variants", {})
+        # Older smoke tests exercised the full engine and bots could print those test states.
+        if any(key != "nlhe" for key in issues):
+            report["log"] = ""
     return {
         "id": row["id"], "version_no": row["version_no"], "filename": row["filename"],
         "sha256": row["sha256"][:12], "size": row["size"], "phase_key": row["phase_key"],
         "status": row["status"], "counted": bool(row["counted"]),
         "uploaded_at": row["uploaded_at"],
-        "report": json.loads(row["report"]) if row["report"] else None,
+        "report": report,
     }
 
 
@@ -420,7 +426,7 @@ async def market_trade(request: Request):
 async def team_me(request: Request):
     team = require_team(request)
     tid = team["id"]
-    versions = [version_row(r) for r in S.db.query(
+    versions = [version_row(r, team_view=True) for r in S.db.query(
         "SELECT * FROM bot_versions WHERE team_id = ? ORDER BY version_no DESC", (tid,))]
     phase = S.clock.phase
     e = S.tournament.entrants.get(tid) if S.tournament.loaded_phase == phase.key else None
@@ -455,7 +461,7 @@ async def team_me(request: Request):
         "display_name": member["display_name"] if member else None,
         "parameters": config,
         "rounds": results,
-        "export_rounds": [{"key": p.key, "label": p.label} for p in S.clock.phases if p.plays],
+        "export_rounds": [{"key": p.key, "label": p.label} for p in S.clock.phases[:S.clock.index + 1] if p.plays],
         "team": {"id": tid, "name": team["name"], "disabled": bool(team["disabled"])},
         "phase": S.clock.public(),
         "uploads": upload_allowance(tid),
@@ -561,7 +567,8 @@ async def run_smoke(version_id: int) -> None:
         try:
             report = await smoke_test(row["path"], S.settings.sandbox, f"{row['team_id']}-{row['version_no']}",
                                       time_limit=S.clock.phase.settings["time_limit"],
-                                      parameters=S.tournament.parameter_config(version_id)["values"])
+                                      parameters=S.tournament.parameter_config(version_id)["values"],
+                                      variants=S.clock.phase.variants)
         except Exception as e:  # noqa: BLE001
             log.exception("smoke test crashed")
             report = {"passed": False, "reason": f"Test harness error: {type(e).__name__}", "log": ""}
@@ -617,7 +624,7 @@ async def team_hands(request: Request, limit: int = 30, before: int | None = Non
 async def export_team(request: Request, phase: str | None = None, summary: bool = False):
     team = require_team(request)
     phases = {p.key: (p.settings["big_blind"], p.label)
-              for p in S.clock.phases}
+              for p in S.clock.phases[:S.clock.index + 1]}
     if phase is not None and phase not in phases:
         raise HTTPException(400, "Unknown round.")
     S.db.flush()
@@ -676,7 +683,7 @@ async def admin_overview(request: Request):
     by_id = {r["team_id"]: r for r in board}
     return {
         "event": S.event_name,
-        "phase": S.clock.public(),
+        "phase": S.clock.public(organizer=True),
         "phases": [dict(p.public(), current=(i == S.clock.index)) for i, p in enumerate(S.clock.phases)],
         "backend": S.settings.sandbox.backend,
         "teams": [team_admin_row(tid, team, by_id) for tid, team in t.teams.items()],
@@ -836,7 +843,7 @@ async def admin_phase(request: Request):
     else:
         raise HTTPException(400, "Unknown action.")
     S.db.audit("admin", "phase_" + action, {"phase": c.phase.key})
-    return {"ok": True, "phase": c.public()}
+    return {"ok": True, "phase": c.public(organizer=True)}
 
 
 @app.get("/api/admin/hands")

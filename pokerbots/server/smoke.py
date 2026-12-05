@@ -1,4 +1,4 @@
-"""Upload smoke test: the new bot plays a few hands of every variant against
+"""Upload smoke test: the new bot plays a few hands under each selected game format against
 two simple in-process opponents, inside the same sandbox it will play in.
 
 A bot passes if it loads within 10 s, answers at least 90% of decisions
@@ -43,7 +43,9 @@ class InlineSeat:
 
 
 async def smoke_test(bot_path: str, sandbox: SandboxConfig, key: str,
-                     time_limit: float = 1.0, parameters: dict | None = None) -> dict:
+                     time_limit: float = 1.0, parameters: dict | None = None,
+                     variants: list[str] | None = None) -> dict:
+    variants = variants or ["nlhe"]
     proc = BotProcess(f"smoke-{key}", bot_path, sandbox)
     rng = random.Random()
     report = {"passed": False, "hands": 0, "decisions": 0, "timeouts": 0, "errors": 0,
@@ -53,13 +55,14 @@ async def smoke_test(bot_path: str, sandbox: SandboxConfig, key: str,
             report["reason"] = "Your bot did not start. Check the log below for the error."
             return report
         proc.notify({"type": "round_start", "info": {
-            "phase": "smoke_test", "variants": list(VARIANTS), "small_blind": 50,
+            "phase": "smoke_test", "variants": variants, "small_blind": 50,
             "big_blind": 100, "starting_stack": 10000, "max_rebuys": 10,
             "time_limit_ms": int(time_limit * 1000), "team_id": "you",
             "teams": [{"team_id": "you", "name": "You"}, {"team_id": "house_a", "name": "House A"},
                       {"team_id": "house_b", "name": "House B"}],
         }})
-        for vkey, variant in VARIANTS.items():
+        for vkey in variants:
+            variant = VARIANTS[vkey]
             v_issues = []
             for h in range(HANDS_PER_VARIANT):
                 players = [Player("you", "You", 10000), Player("house_a", "House A", 10000),

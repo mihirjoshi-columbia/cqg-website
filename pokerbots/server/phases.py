@@ -194,7 +194,7 @@ class Clock:
                 return True
         return False
 
-    def public(self) -> dict:
+    def public(self, *, organizer: bool = False) -> dict:
         p = self.phase
         nxt = self.phases[self.index + 1] if self.index + 1 < len(self.phases) else None
         return {
@@ -204,5 +204,5 @@ class Clock:
             "status": self.status,
             "remaining": self.remaining(),
             "duration": self.duration(),
-            "next": nxt.public() if nxt else None,
+            "next": nxt.public() if nxt and organizer else None,
         }

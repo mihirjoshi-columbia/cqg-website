@@ -15,33 +15,16 @@ win by finishing with the most chips.
 | Score | **P&L = chips − total buy-ins.** The leaderboard is total P&L across all play rounds. |
 | Decision time | **1 second of compute time per decision.** Official games reveal each action after 5–20 seconds. A late, invalid or crashed answer is replaced by *check* if checking is free, otherwise *fold*. |
 
-### Two-day schedule
+### Day 1 schedule
 
-1. **Day 1:** Three 35-minute No-Limit Hold'em tournaments. Each starts with a fresh stack and rebuy allowance, allows one successful in-play bot upload, and awards a round win by P&L. All three rounds count toward cumulative P&L.
-2. **Day 2:** a 30-minute adjust window (no play; upload as often as you like), then **dealer's choice**. Each table draws a game at random once per orbit from the variants below.
-3. **Final hour:**
-   * a 10-minute adjust window
-   * 20 minutes of dealer's choice
-   * the **Final Table**: the **top six teams by total P&L** sit at one table with 10,000 chips each and **no rebuys**. The bot with the most chips after 30 minutes wins. If two bots bust, the one that lasted longer places higher.
-
-(The single 2-hour case is one 1 h 45 min No-Limit Hold'em round with one update allowed.)
-
-### Variants
-
-| key | name | rules |
-|---|---|---|
-| `nlhe` | No-Limit Hold'em | Standard Texas Hold'em. |
-| `plo` | Pot-Limit Omaha | 4 hole cards. Your hand must use **exactly two** hole cards and **exactly three** board cards. Raises are capped at the pot. |
-| `red_river` | Red River Hold'em | If the river card is a heart or diamond, a sixth board card is dealt and there is one more betting round (`street == "river2"`). Best five of all your cards plays. |
-| `short_deck` | Short Deck Hold'em | 36-card deck (2–5 removed). **A flush beats a full house.** A-6-7-8-9 is the lowest straight. |
-| `crazy_pineapple` | Crazy Pineapple | 3 hole cards. After the flop is dealt, and before flop betting, every player still in the hand **discards one** hole card. It then plays as Hold'em. |
-
-`state.rules` describes the current variant, so one bot can handle all five.
+Three 22-minute No-Limit Hold'em tournaments. Each starts with a fresh
+stack and rebuy allowance and allows one successful in-play bot upload.
+The highest P&L wins each round. All three rounds count toward cumulative P&L.
 
 ## 2. Writing a bot
 
 ```python
-from pokerbots import Bot, Fold, Check, Call, Raise, AllIn, Discard
+from pokerbots import Bot, Fold, Check, Call, Raise, AllIn
 from pokerbots.helpers import equity, pot_odds, hand_name
 
 class MyBot(Bot):
@@ -52,8 +35,6 @@ class MyBot(Bot):
     def on_hand_start(self, state): ...       # dealt into a hand
     def get_action(self, state):              # REQUIRED
         return Check() if state.can_check else Fold()
-    def get_discard(self, state):             # Crazy Pineapple (a default is provided)
-        return Discard(state.hole[0])
     def on_hand_end(self, result): ...        # every hand you played
 ```
 
@@ -67,7 +48,7 @@ Your file must define **exactly one** subclass of `Bot`, or name the one to run 
 | `Check()` | Only when `state.to_call == 0`. |
 | `Call()` | Match the current bet (or go all-in for less). |
 | `Raise(to)` | Raise so your **total bet this street is `to`**. It must be between `state.min_raise_to` and `state.max_raise_to`; values outside are clamped. Opening bets use this too. |
-| `AllIn()` | Raise the maximum allowed (in PLO that is the pot). |
+| `AllIn()` | Raise the maximum allowed. |
 
 Illegal actions never crash the game. They are corrected (for example, a check while facing a bet becomes a fold) and marked as *coerced* in the hand history and your stats.
 
@@ -76,8 +57,8 @@ Illegal actions never crash the game. They are corrected (for example, a check w
 | field | |
 |---|---|
 | `hole`, `board` | Cards as strings: `"As"`, `"Td"`, `"9h"`, `"2c"` (rank `23456789TJQKA`, suit `cdhs`). |
-| `street` | `preflop`, `flop`, `turn`, `river`, `river2` |
-| `variant`, `rules` | e.g. `"plo"` and its rule dict |
+| `street` | `preflop`, `flop`, `turn`, `river` |
+| `variant`, `rules` | Game identifier and rule dictionary |
 | `me`, `button`, `position` | seat indexes; `position` 0 = button, 1 = small blind, … |
 | `pot` | everything committed this hand, including the current street |
 | `current_bet`, `to_call` | |
@@ -91,10 +72,9 @@ Illegal actions never crash the game. They are corrected (for example, a check w
 
 ### Helpers (`pokerbots.helpers`)
 
-* `equity(hole, board, n_opponents, variant, iterations=500)`: Monte Carlo win probability against random hands. On the server, 1,000 heads-up Hold'em iterations take roughly 10–30 ms; Omaha costs about 10× more.
+* `equity(hole, board, n_opponents, variant, iterations=500)`: Monte Carlo win probability against random hands. On the server, 1,000 heads-up Hold'em iterations take roughly 10–30 ms.
 * `hand_value(hole, board, variant)` / `hand_name(...)`: strength of your made hand.
 * `pot_odds(to_call, pot)`: the equity you need to break even on a call.
-* `best_discard(hole, board)`: the default Crazy Pineapple discard.
 
 ## 3. The sandbox
 
@@ -112,7 +92,7 @@ Each bot runs in its own locked-down container for the whole round:
 
 1. Sign in at the event site with your personal code and choose a display name when you first join. Everyone on your team shares one bot and leaderboard entry.
 2. Upload a single `.py` file of 200 KB or less.
-3. The server checks the syntax, then runs a **smoke test**: 4 hands of every variant against simple opponents, in the real sandbox.
+3. The server checks the syntax, then runs a **smoke test**: hands against simple opponents, in the real sandbox.
 4. Your bot goes live only if it starts within 10 seconds, answers at least 90% of decisions in time, and raises no more than 2 exceptions. A failed test **does not use up your update**.
 5. A new version joins at your next hand. Your chips and P&L carry over.
 
@@ -120,7 +100,6 @@ Test locally first with the starter kit:
 
 ```bash
 python local_match.py my_bot.py bots/house/equity_bot.py bots/house/aggro_bot.py --hands 500
-python local_match.py my_bot.py bots/house/*.py --variant dealers_choice --show 3
 ```
 
 ## 5. Live strategy and data

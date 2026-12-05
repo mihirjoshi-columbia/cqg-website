@@ -32,21 +32,21 @@ phases:
   - key: d1_play
     label: "Day 1 · Tournament 1 · No-Limit Hold'em"
     type: play
-    minutes: 35
+    minutes: 22
     variants: [nlhe]
     updates: 1
 
   - key: d1_play2
     label: "Day 1 · Tournament 2 · No-Limit Hold'em"
     type: play
-    minutes: 35
+    minutes: 22
     variants: [nlhe]
     updates: 1
 
   - key: d1_play3
     label: "Day 1 · Tournament 3 · No-Limit Hold'em"
     type: play
-    minutes: 35
+    minutes: 22
     variants: [nlhe]
     updates: 1
 

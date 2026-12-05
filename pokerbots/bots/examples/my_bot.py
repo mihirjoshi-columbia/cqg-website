@@ -23,7 +23,7 @@ class MyBot(Bot):
         self.aggression = {}    # team_id -> number of raises observed
 
     def on_round_start(self, info):
-        print("round starting:", info.phase, "variants:", info.variants)
+        print("round starting:", info.phase)
 
     def on_hand_end(self, result):
         for action in result.history:

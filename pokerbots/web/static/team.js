@@ -280,9 +280,8 @@ function versionReport(v) {
       r.decisions ? h("div", { class: "muted" }, `${r.decisions} decisions · ${r.timeouts} timeouts · ${r.errors} errors`) : null);
   }
   return h("div", { class: "notice" }, h("strong", null, `v${v.version_no} passed: `),
-    `${r.hands} test hands across all variants, ${r.decisions} decisions, avg ${r.mean_ms} ms, `,
-    `${r.timeouts} timeouts, ${r.errors} errors.`,
-    r.variants ? h("div", { class: "muted" }, Object.entries(r.variants).map(([k, val]) => `${k}: ${val.join(", ")}`).join(" · ")) : null);
+    `${r.hands} test hands, ${r.decisions} decisions, avg ${r.mean_ms} ms, `,
+    `${r.timeouts} timeouts, ${r.errors} errors.`);
 }
 
 async function loadHands() {
