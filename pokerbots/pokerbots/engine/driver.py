@@ -31,6 +31,7 @@ async def play_hand(
     parameters: list[dict] | None = None,
     decision_context: dict | None = None,
     decision_seconds: list[float] | None = None,
+    pacing_budget: Callable[[], float | None] | None = None,
 ) -> dict:
     """Run `hand` to completion. `seats[i]` answers for hand.players[i]
     (None = auto check/fold). Returns hand.result."""
@@ -57,6 +58,9 @@ async def play_hand(
             reply, ms, status = await seat.request({"type": kind, "state": state}, time_limit)
         if decision_seconds:
             delay = random.uniform(*decision_seconds) - (time.monotonic() - started)
+            budget = pacing_budget() if pacing_budget else None
+            if budget is not None:
+                delay = min(delay, budget)
             if delay > 0:
                 await asyncio.sleep(delay)
         if reply is None:

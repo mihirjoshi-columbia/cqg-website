@@ -32,6 +32,8 @@ function showLogin(message, personal = false) {
   clearInterval(pollTimer);
   me = null;
   recoveryCode = null;
+  selectedFile = null;
+  uploadMsg = null;
   hands = [];
   names = {};
   clear(handsBox);
@@ -249,7 +251,7 @@ function render() {
   updateExportLinks();
   const results = h("div", { class: "card" }, h("h2", null, "Round results and data"),
     me.rounds.length ? h("ul", null, me.rounds.map((round) => h("li", null,
-      `${round.label} · #${round.rank} · ${signed(round.pnl)} · ${round.hands} hands · ${round.key === p.key && p.status !== "finished" ? "Leading" : "Winner"} ${round.leaders.join(", ")}`))) : null,
+      `${round.label} · #${round.rank} · ${signed(round.pnl)} · ${round.hands} hands · ${round.settled ? "Winner" : "Leading"} ${round.leaders.join(", ")}`))) : null,
     h("div", { class: "row" }, exportSelect, csv, zip));
   clear(headingBox, header);
   clear(uploadsBox, upload, versions, kit);

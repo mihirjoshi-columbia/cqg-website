@@ -118,7 +118,8 @@ class Clock:
 
     def _save(self):
         self.db.set_kv("clock", {
-            "index": self.index, "status": self.status, "started_at": self.started_at,
+            "index": self.index, "phase_key": self.phase.key,
+            "status": self.status, "started_at": self.started_at,
             "elapsed_before": self.elapsed_before, "extra_seconds": self.extra_seconds,
         })
 

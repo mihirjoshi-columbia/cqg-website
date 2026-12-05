@@ -46,7 +46,7 @@ from pokerbots.runner import SandboxConfig
 from . import auth
 from .db import DB
 from .exports import team_export
-from .markets import balance, order_open, trade
+from .markets import balance, order_open, trade, trading_time_left
 from .parameters import read_schema, validate_values
 from .phases import Clock, load_schedule
 from .smoke import smoke_test
@@ -225,7 +225,7 @@ def version_row(row, *, team_view: bool = False) -> dict:
 def upload_allowance(team_id: str) -> dict:
     phase = S.clock.phase
     active = S.tournament.active_version(team_id)
-    if not phase.uploads_open:
+    if not phase.uploads_open or S.clock.status == "finished":
         return {"allowed": False, "remaining": 0, "unlimited": False,
                 "reason": "Uploads are closed during this phase."}
     if phase.uploads_unlimited or active is None:
@@ -477,7 +477,8 @@ async def market_overview(request: Request):
         FROM market_offers o JOIN markets m ON o.market_id = m.id
         WHERE o.status = 'filled' AND (o.member_id = ? OR o.buyer_id = ?) ORDER BY o.id DESC LIMIT 15
     """, (mid, mid, mid))]
-    return {"credits": balance(S.db, mid), "markets": markets, "recent": recent}
+    return {"credits": balance(S.db, mid), "markets": markets, "recent": recent,
+            "trading_time_left": trading_time_left(S.clock)}
 
 
 @app.post("/api/team/markets")
@@ -528,7 +529,11 @@ async def team_me(request: Request):
         rp = S.clock.phase_by_key(r["phase_key"])
         if rp and rp.type == "play":
             results.append({"key": rp.key, "label": rp.label, "pnl": r["pnl"], "rank": r["rank"],
-                            "hands": r["hands"], "leaders": winning_rounds[rp.key]})
+                            "hands": r["hands"], "leaders": winning_rounds[rp.key],
+                            "settled": (rp.key != S.tournament.loaded_phase or (
+                                rp.key == phase.key and S.clock.status == "finished"
+                                and not S.tournament.hand_in_progress()
+                            ))})
     return {
         "display_name": member["display_name"] if member else None,
         "parameters": config,
@@ -924,6 +929,11 @@ async def admin_phase(request: Request):
             raise HTTPException(400, "minutes must be a number") from None
         if not -60 <= minutes <= 120:
             raise HTTPException(400, "Extend by -60 to 120 minutes.")
+        if minutes > 0 and c.phase.settings["prediction_market"] and c.phase.type == "play" \
+                and (c.status == "finished" or trading_time_left(c) == 0):
+            raise HTTPException(409, "This round cannot be extended after prediction trading closes.")
+        if c.status == "finished" and c.phase.settings["prediction_market"] and c.phase.type == "play":
+            raise HTTPException(409, "This prediction-market round has finished.")
         c.extend(minutes)
     elif action == "reseat":
         S.tournament.request_reseat()

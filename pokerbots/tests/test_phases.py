@@ -63,3 +63,12 @@ def test_stats_record():
     d = s.summary()
     assert d["hands"] == 1 and d["vpip"] == 1 and d["pfr"] == 1 and d["timeouts"] == 1
     assert d["showdown_wins"] == 1 and d["by_variant"]["nlhe"]["pnl"] == 300
+
+
+def test_clock_resumes_the_correct_day_one_tournament(tmp_path):
+    db = DB(tmp_path / "timer.db")
+    _, phases = load_schedule(ROOT / "schedules" / "two_day.yaml")
+    clock = Clock(db, phases)
+    for key in ("d1_play", "d1_play2", "d1_play3"):
+        clock.advance()
+        assert Clock(db, phases).phase.key == key

@@ -124,6 +124,11 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
 
         assert (await team.post("/api/team/upload", files={"file": ("test_bot.py", BOT)})).is_success
         await wait_for(team, "/api/team/me", lambda state: state["uploads"]["remaining"] == 0)
+        assert (await admin.post("/api/admin/phase", json={"action": "extend", "minutes": -22})).is_success
+        finished = await wait_for(team, "/api/team/me", lambda state: (
+            state if state["phase"]["status"] == "finished" else None))
+        assert not finished["uploads"]["allowed"]
+        assert (await admin.post("/api/admin/phase", json={"action": "extend", "minutes": 5})).status_code == 409
         for phase in ("d1_play2", "d1_play3"):
             for action in ("advance", "start"):
                 assert (await admin.post("/api/admin/phase", json={"action": action})).is_success

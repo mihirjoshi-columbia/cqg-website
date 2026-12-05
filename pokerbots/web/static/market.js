@@ -1,4 +1,4 @@
-import { api, chips, clear, h } from "./common.js";
+import { api, chips, clear, clockText, h } from "./common.js";
 
 const app = document.getElementById("app");
 const view = h("div");
@@ -51,7 +51,7 @@ function orderForm(market) {
 function outcome(market) {
   if (market.payout_yes === null) return market.open ? "Trading open" : "Trading closed";
   if (market.payout_yes === 50) return "No completed hand · both sides paid 50";
-  return `${market.payout_yes ? "YES" : "NO"} won · final pot ${chips(market.last_pot)} chips`;
+  return `${market.payout_yes ? "YES" : "NO"} won · contested pot ${chips(market.last_pot)} chips`;
 }
 
 function render() {
@@ -66,10 +66,11 @@ function render() {
   if (market) picker.value = market.id;
   const panel = h("section", { class: "card" }, h("h1", null, "Prediction market"),
     h("p", null, `${chips(snapshot.credits)} play credits available`),
-    h("p", { class: "muted" }, "Create one YES and one NO share for 100 credits. Trade individual shares with other participants. When the round ends, a winning share pays 100 credits."),
+    h("p", { class: "muted" }, "Create one YES and one NO share for 100 credits. Trade individual shares with other participants. Uncalled wagers do not count. A winning share pays 100 credits after the round."),
     market ? picker : h("p", null, "Markets open when bots start playing."),
-    market ? h("h2", null, `Will the last completed hand at Table ${market.table} reach ${chips(market.threshold)} chips?`) : null,
-    market ? h("p", { class: "muted" }, outcome(market)) : null,
+    market ? h("h2", null, `Will the last completed hand at Table ${market.table} build a contested pot of at least ${chips(market.threshold)} chips?`) : null,
+    market ? h("p", { class: "muted" }, market.open && snapshot.trading_time_left !== null
+      ? `Trading closes in ${clockText(snapshot.trading_time_left)}` : outcome(market)) : null,
     market && market.payout_yes === null ? h("p", null,
       `Available shares · YES ${market.holdings.yes || 0} · NO ${market.holdings.no || 0}`) : null,
     market?.open ? h("div", { class: "row" },

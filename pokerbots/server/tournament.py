@@ -20,6 +20,7 @@ import json
 import logging
 import random
 import time
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -30,7 +31,7 @@ from pokerbots.engine.variants import VARIANTS
 from pokerbots.runner import BotCounters, BotProcess, SandboxConfig
 
 from .db import DB
-from .markets import settle_closed_rounds
+from .markets import contested_pot, settle_closed_rounds
 from .parameters import defaults
 from .phases import Clock, Phase
 from .stats import TeamStats
@@ -97,7 +98,6 @@ class Tournament:
         self.entrants: dict[str, Entrant] = {}
         self.loaded_phase: str | None = None
         self.tables: list[TableState] = []
-        self.hand_seq = 0
         self.elim_seq = 0
         self._play_task: asyncio.Task | None = None
         self._stop_epoch = False
@@ -397,7 +397,7 @@ class Tournament:
 
     def _keep_playing(self, phase: Phase) -> bool:
         return (not self._stop_epoch and self.clock.phase is phase
-                and self.clock.status == "running")
+                and self.clock.status == "running" and self.clock.remaining() != 0)
 
     async def _run_table(self, t: TableState, phase: Phase, deadline: float) -> None:
         s = phase.settings
@@ -415,7 +415,7 @@ class Tournament:
                         await self._swap(e)
                 seated = [e for e in t.entrants if not e.eliminated
                           and not self.teams.get(e.team_id, {}).get("disabled", False)]
-                if len(seated) < 2:
+                if len(seated) < 2 or not self._keep_playing(phase):
                     break
                 if t.orbit_left <= 0:
                     t.variant = self.rng.choice(phase.variants)
@@ -435,8 +435,7 @@ class Tournament:
         s = phase.settings
         variant = VARIANTS[t.variant]
         t.button %= len(seated)
-        self.hand_seq += 1
-        hand_key = f"{phase.key}-{t.no}-{self.hand_seq}"
+        hand_key = f"{phase.key}-{t.no}-{uuid.uuid4().hex}"
         players = [Player(e.team_id, e.name, e.stack) for e in seated]
         start_stacks = [e.stack for e in seated]
         hand = Hand(hand_key, variant, players, t.button, s["small_blind"], s["big_blind"],
@@ -451,7 +450,6 @@ class Tournament:
         timings = {}
 
         for e, seat, config in zip(seated, seats, configs):
-            e.hands += 1
             if seat:
                 e.parameter_revision = config["revision"]
                 e.parameter_version = e.version_id
@@ -460,16 +458,19 @@ class Tournament:
                                    "parameters": config["values"]}
         result = await play_hand(hand, seats, time_limit=s["time_limit"],
                                  action_delay=s["action_delay"],
-                                 hand_numbers=[e.hands for e in seated],
+                                 hand_numbers=[e.hands + 1 for e in seated],
                                  parameters=[config["values"] for config in configs],
                                  decision_context=timings,
-                                 decision_seconds=s["decision_seconds"])
+                                 decision_seconds=s["decision_seconds"],
+                                 pacing_budget=lambda: self.clock.remaining()
+                                 if self.clock.phase is phase and self.clock.status != "finished" else 0)
         t.hands_played += 1
         t.last_result = result
         t.button = (t.button + 1) % len(seated)
 
         deltas = []
         for e, p, start in zip(seated, hand.players, start_stacks):
+            e.hands += 1
             e.stack = p.stack
             e.stats.record(e.team_id, result)
             deltas.append((e.team_id, p.stack - start))
@@ -493,9 +494,9 @@ class Tournament:
             "button": hand.button, "table": t.no,
         }, deltas)
         if s["prediction_market"] and phase.type == "play":
-            total_pot = sum(pot["amount"] for pot in result["pots"])
-            self.db.execute("UPDATE markets SET last_pot = ? WHERE phase_key = ? AND table_no = ?",
-                            (total_pot, phase.key, t.no))
+            self.db.execute("UPDATE markets SET last_pot = ? "
+                            "WHERE phase_key = ? AND table_no = ? AND payout_yes IS NULL",
+                            (contested_pot(result), phase.key, t.no))
         for e in seated:
             self.db.save_standing(phase.key, e)
 
@@ -684,6 +685,9 @@ class Tournament:
                 "seats": seats,
             })
         return out
+
+    def hand_in_progress(self) -> bool:
+        return any(table.hand and not table.hand.over for table in self.tables)
 
     def snapshot(self) -> dict:
         phase = self.clock.phase

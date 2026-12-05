@@ -3,15 +3,22 @@
 PAYOUT = 100
 
 
-def order_open(clock, market):
-    phase = clock.phase
+def trading_time_left(clock):
     remaining = clock.remaining()
-    if market["payout_yes"] is not None or market["phase_key"] != phase.key:
-        return False
-    if clock.status != "running":
-        return False
-    cutoff = min(120, (clock.duration() or 0) / 3)
-    return remaining is None or remaining > cutoff
+    if remaining is None:
+        return None
+    return max(0, remaining - min(120, (clock.duration() or 0) / 3))
+
+
+def order_open(clock, market):
+    return (market["payout_yes"] is None and market["phase_key"] == clock.phase.key
+            and clock.status == "running" and trading_time_left(clock) != 0)
+
+
+def contested_pot(result):
+    """Sum the chips in play, excluding the unmatched part of the largest wager."""
+    committed = sorted((player["committed"] for player in result["players"]), reverse=True)
+    return sum(committed) - (committed[0] - committed[1])
 
 
 def balance(db, member_id):
@@ -43,21 +50,28 @@ def settle_closed_rounds(db, clock, hand_in_progress):
         payout_yes = PAYOUT // 2 if market["last_pot"] is None else (
             PAYOUT if market["last_pot"] >= market["threshold"] else 0
         )
-        for offer in db.query("SELECT * FROM market_offers WHERE market_id = ? AND status = 'open'",
-                              (market_id,)):
-            add_position(db, market_id, offer["member_id"], offer["side"], 1)
-        db.execute("UPDATE market_offers SET status = 'cancelled' WHERE market_id = ? AND status = 'open'",
-                   (market_id,))
-        for holding in db.query("SELECT * FROM market_positions WHERE market_id = ?", (market_id,)):
-            payout = payout_yes if holding["side"] == "yes" else PAYOUT - payout_yes
-            add_credits(db, holding["member_id"], payout * holding["quantity"])
-        db.execute("UPDATE markets SET payout_yes = ? WHERE id = ?", (payout_yes, market_id))
+        with db.atomic():
+            for offer in db.query("SELECT * FROM market_offers WHERE market_id = ? AND status = 'open'",
+                                  (market_id,)):
+                add_position(db, market_id, offer["member_id"], offer["side"], 1)
+            db.execute("UPDATE market_offers SET status = 'cancelled' WHERE market_id = ? AND status = 'open'",
+                       (market_id,))
+            for holding in db.query("SELECT * FROM market_positions WHERE market_id = ?", (market_id,)):
+                payout = payout_yes if holding["side"] == "yes" else PAYOUT - payout_yes
+                add_credits(db, holding["member_id"], payout * holding["quantity"])
+            db.execute("UPDATE markets SET payout_yes = ? WHERE id = ?", (payout_yes, market_id))
         settled = True
     if settled:
         db.flush()
 
 
 def trade(db, clock, member_id, order):
+    with db.atomic():
+        apply_trade(db, clock, member_id, order)
+    db.flush()
+
+
+def apply_trade(db, clock, member_id, order):
     market_id = order.get("market_id")
     if type(market_id) is not int or not 0 < market_id < 2**63:
         raise ValueError("Choose a market.")
@@ -115,4 +129,3 @@ def trade(db, clock, member_id, order):
                        (member_id, offer_id))
     else:
         raise ValueError("Unknown trade action.")
-    db.flush()

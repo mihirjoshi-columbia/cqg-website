@@ -7,6 +7,7 @@ the final export.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import sqlite3
 import time
@@ -163,6 +164,19 @@ class DB:
             self.conn.execute("COMMIT")
             self._in_tx = False
             self._last_commit = time.monotonic()
+
+    @contextmanager
+    def atomic(self):
+        """Roll back one operation without discarding previously batched writes."""
+        self._begin()
+        self.conn.execute("SAVEPOINT operation")
+        try:
+            yield
+        except BaseException:
+            self.conn.execute("ROLLBACK TO operation")
+            raise
+        finally:
+            self.conn.execute("RELEASE operation")
 
     def execute(self, sql, params=()):
         self._begin()

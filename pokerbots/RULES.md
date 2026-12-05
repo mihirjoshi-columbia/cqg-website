@@ -13,7 +13,7 @@ win by finishing with the most chips.
 | Buy-in | 10,000 chips (100 big blinds). |
 | Rebuys | If you lose every chip you are automatically rebought for 10,000. You get **50 rebuys per play round**, plus the initial buy-in. If you bust again after using all 50 rebuys, you sit out for the rest of the round. Every rebuy counts against your P&L. |
 | Score | **P&L = chips − total buy-ins.** The leaderboard is total P&L across all play rounds. |
-| Decision time | **1 second of compute time per decision.** Official games reveal each action after 5–20 seconds. A late, invalid or crashed answer is replaced by *check* if checking is free, otherwise *fold*. |
+| Decision time | **1 second of compute time per decision.** Official games reveal each action after 5–20 seconds while the round clock is running. The last hand can finish at a faster pace after time expires. A late, invalid or crashed answer is replaced by *check* if checking is free, otherwise *fold*. |
 
 ### Day 1 schedule
 
@@ -130,7 +130,8 @@ your recent hands to compare the latest results by bot version and revision.
 Open **Prediction market** from your team dashboard. Each participant starts
 with 1,000 play credits, separate from tournament chips. Each table number
 offers a YES/NO market on whether its last completed hand of the round reaches
-a 20-big-blind pot. Table numbers persist across reseats.
+a contested pot of at least 20 big blinds. Uncalled wagers are excluded.
+Table numbers persist across reseats.
 
 Create or return a complete YES/NO pair for 100 credits. You can offer one
 share for 1–99 credits or buy another participant's offer. Trading closes
