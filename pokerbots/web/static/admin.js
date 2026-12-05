@@ -8,6 +8,7 @@ let detail = null;
 let timers = [];
 const names = {};
 
+const roomBox = h("div", { class: "card" });
 const phaseBox = h("div", { class: "card" });
 const createBox = h("div", { class: "card" });
 const teamsBox = h("div", { class: "card" });
@@ -58,7 +59,7 @@ function showConsole() {
     h("a", { href: "/api/admin/export.csv", style: { color: "#fff" } }, "Export CSV"),
     h("button", { class: "secondary", style: { color: "#fff", borderColor: "#26466E" }, onclick: async () => { await api("/api/logout", { json: {} }); showLogin(); } }, "Sign out"));
   renderCreate();
-  clear(app, flash, personalCode, phaseBox, h("div", { class: "admin-layout" }, h("div", null, teamsBox, createBox), h("div", null, detailBox)), tablesBox, handsBox);
+  clear(app, flash, personalCode, roomBox, phaseBox, h("div", { class: "admin-layout" }, h("div", null, teamsBox, createBox), h("div", null, detailBox)), tablesBox, handsBox);
   renderAll();
   timers.forEach(clearInterval);
   timers = [setInterval(refresh, 2000), setInterval(refreshDetail, 3000)];
@@ -71,10 +72,26 @@ async function refresh() {
 
 function renderAll() {
   for (const t of ov.teams) names[t.team_id] = t.name;
+  renderRoom();
   renderPhase();
   renderTeams();
   renderTables();
   if (!selected) clear(detailBox, h("h2", null, "Bot detail"), h("p", { class: "muted" }, "Pick a team on the left to see its metrics, versions, log and controls."));
+}
+
+function renderRoom() {
+  const code = ov.room_code;
+  const canOpen = ov.phase.type === "setup";
+  clear(roomBox, h("h2", null, "Room sign-in"),
+    code ? h("div", { class: "code-box" }, code) : null,
+    h("div", { class: "row" },
+      h("a", { href: "/team", target: "_blank", rel: "noopener" }, "Player sign-in page"),
+      canOpen ? h("button", { class: code ? "secondary" : "lime", onclick: () => act(
+        () => api("/api/admin/room", { json: { action: code ? "close" : "open" } })
+      ) }, code ? "Close room joining" : "Open room joining") : null),
+    h("p", { class: "muted" }, code
+      ? "Share this code with the room. Joining closes automatically when you leave setup."
+      : "Room joining is closed."));
 }
 
 function renderPhase() {
@@ -134,7 +151,8 @@ function renderTeams() {
       h("tbody", null, rows.map((t) => {
         const s = t.standing || {}, st = t.stats || {}, tm = t.timing || {};
         return h("tr", { class: "clickable" + (selected === t.team_id ? " selected" : ""), onclick: () => { selected = t.team_id; detail = null; refreshDetail(); renderTeams(); loadHands(); } },
-          h("td", null, s.rank || ""), h("td", null, t.name + (t.disabled ? " (disabled)" : "")),
+          h("td", null, s.rank || ""), h("td", null, t.name + (t.disabled ? " (disabled)" : ""),
+            h("div", { class: "muted" }, `${t.joined} joined`)),
           h("td", null, t.active_version ? `v${t.active_version}` : "–"),
           h("td", null, h("span", { class: "pill " + (s.status || "") }, STATUS_LABEL[s.status] || s.status || "")),
           h("td", { class: "num " + pnlClass(s.pnl) }, s.pnl === null || s.pnl === undefined ? "–" : signed(s.pnl)),

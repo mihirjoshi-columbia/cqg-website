@@ -90,7 +90,7 @@ Each bot runs in its own locked-down container for the whole round:
 
 ## 4. Uploading
 
-1. Sign in at the event site with your personal code and choose a display name when you first join. Everyone on your team shares one bot and leaderboard entry.
+1. Enter the organizer’s room code and choose a display name. Have one captain create the team, then join it from the list. You can also sign in with a personal code. Everyone on your team shares one bot and leaderboard entry.
 2. Upload a single `.py` file of 200 KB or less.
 3. The server checks the syntax, then runs a **smoke test**: hands against simple opponents, in the real sandbox.
 4. Your bot goes live only if it starts within 10 seconds, answers at least 90% of decisions in time, and raises no more than 2 exceptions. A failed test **does not use up your update**.
@@ -127,7 +127,7 @@ your recent hands to compare the latest results by bot version and revision.
 
 ## 6. Prediction market
 
-Open **Prediction market** with your personal code. Each participant starts
+Open **Prediction market** from your team dashboard. Each participant starts
 with 1,000 play credits, separate from tournament chips. Each table number
 offers a YES/NO market on whether its last completed hand of the round reaches
 a 20-big-blind pot. Table numbers persist across reseats.

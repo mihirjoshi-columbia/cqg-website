@@ -25,6 +25,7 @@ import asyncio
 import contextlib
 import csv
 import hashlib
+import hmac
 import io
 import json
 import logging
@@ -86,6 +87,7 @@ class State:
     # Teams share the venue's Wi-Fi (one public IP), so the team limit is
     # generous; 128-bit codes make guessing hopeless anyway. Admin is strict.
     login_limit = auth.RateLimiter(120, 60)
+    room_limit = auth.RateLimiter(400, 60)
     admin_login_limit = auth.RateLimiter(10, 60)
     upload_limit = auth.RateLimiter(10, 60)
     admin_limit = auth.RateLimiter(120, 60)
@@ -322,6 +324,83 @@ async def container_stats_loop():
             await S.tournament.refresh_container_stats()
 
 
+def display_name(raw):
+    name = " ".join(raw.split()) if isinstance(raw, str) else ""
+    if not name or len(name) > 60 or not name.isprintable():
+        raise HTTPException(400, "Choose a display name of 1 to 60 characters.")
+    return name
+
+
+def create_team(raw_name):
+    name = " ".join(raw_name.split()) if isinstance(raw_name, str) else ""
+    if not TEAM_NAME_RE.fullmatch(name):
+        raise HTTPException(400, "Team names are 1-40 letters, numbers, spaces and simple punctuation.")
+    if S.db.one("SELECT 1 FROM teams WHERE name = ? COLLATE NOCASE", (name,)):
+        raise HTTPException(409, "That team already exists. Choose it from the team list.")
+    tid = "t" + secrets.token_hex(4)
+    S.db.execute("INSERT INTO teams (id, name, code_hash, created_at) VALUES (?,?,?,?)",
+                 (tid, name, auth.code_hash(auth.new_team_code()), time.time()))
+    return tid, name
+
+
+def team_session(request, team_id, member_id, **detail):
+    token = auth.create_session(S.db, "team", team_id, member_id)
+    response = JSONResponse({"ok": True, **detail})
+    set_cookie(request, response, token, auth.TEAM_SESSION_HOURS)
+    return response
+
+
+def check_room_code(request, code):
+    if not S.room_limit.allow(client_ip(request)):
+        raise HTTPException(429, "Too many attempts. Wait a minute and try again.")
+    room_code = S.db.get_kv("room_code")
+    if S.clock.phase.type != "setup" or not room_code:
+        raise HTTPException(403, "Room joining is closed. Ask the organizer for help.")
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6}", code.strip()) or not hmac.compare_digest(
+        room_code, code.strip()
+    ):
+        raise HTTPException(401, "That room code didn't match.")
+
+
+@app.post("/api/team/room")
+async def room_teams(request: Request):
+    body = await json_body(request)
+    check_room_code(request, body.get("code"))
+    return {"teams": [dict(row) for row in S.db.query(
+        "SELECT id, name FROM teams WHERE disabled = 0 ORDER BY name COLLATE NOCASE"
+    )]}
+
+
+@app.post("/api/team/room/join")
+async def join_room(request: Request):
+    body = await json_body(request)
+    check_room_code(request, body.get("code"))
+    session = auth.lookup_session(S.db, request.cookies.get(auth.COOKIE))
+    if session:
+        raise HTTPException(409, "You are already signed in on this browser.")
+    name = display_name(body.get("display_name"))
+    tid = body.get("team_id")
+    action = body.get("action")
+    if action == "create":
+        tid, team_name = create_team(body.get("team_name"))
+    elif action == "join" and isinstance(tid, str):
+        team = S.db.one("SELECT name FROM teams WHERE id = ? AND disabled = 0", (tid,))
+        if team is None:
+            raise HTTPException(404, "That team is unavailable. Refresh the team list.")
+        team_name = team["name"]
+    else:
+        raise HTTPException(400, "Choose a team to join or create.")
+    recovery_code = auth.new_team_code()
+    member_id = S.db.execute(
+        "INSERT INTO team_members (team_id, code_hash, display_name) VALUES (?,?,?)",
+        (tid, auth.code_hash(recovery_code), name)
+    ).lastrowid
+    response = team_session(request, tid, member_id, team=team_name, recovery_code=recovery_code)
+    if action == "create":
+        S.tournament.reload_teams()
+    return response
+
+
 # ----------------------------------------------------------------- team
 @app.post("/api/team/login")
 async def team_login(request: Request):
@@ -334,20 +413,13 @@ async def team_login(request: Request):
     if member:
         team = S.db.one("SELECT * FROM teams WHERE id = ?", (member["team_id"],))
         if member["display_name"] is None:
-            raw_name = body.get("display_name")
-            name = " ".join(raw_name.split()) if isinstance(raw_name, str) else ""
-            if not name or len(name) > 60 or not name.isprintable():
-                raise HTTPException(400, "Choose a display name of 1 to 60 characters.")
             S.db.execute_now("UPDATE team_members SET display_name = ? WHERE id = ?",
-                             (name, member["id"]))
+                             (display_name(body.get("display_name")), member["id"]))
     else:
         team = S.db.one("SELECT * FROM teams WHERE code_hash = ?", (hashed,))
     if team is None:
         raise HTTPException(401, "That code didn't match a team.")
-    token = auth.create_session(S.db, "team", team["id"], member["id"] if member else None)
-    resp = JSONResponse({"ok": True, "team": team["name"]})
-    set_cookie(request, resp, token, auth.TEAM_SESSION_HOURS)
-    return resp
+    return team_session(request, team["id"], member["id"] if member else None, team=team["name"])
 
 
 @app.post("/api/logout")
@@ -681,12 +753,17 @@ async def admin_overview(request: Request):
     t = S.tournament
     board = t.leaderboard()
     by_id = {r["team_id"]: r for r in board}
+    joined = {row["team_id"]: row["n"] for row in S.db.query(
+        "SELECT team_id, COUNT(*) AS n FROM team_members WHERE display_name IS NOT NULL GROUP BY team_id"
+    )}
     return {
+        "room_code": S.db.get_kv("room_code") if S.clock.phase.type == "setup" else None,
         "event": S.event_name,
         "phase": S.clock.public(organizer=True),
         "phases": [dict(p.public(), current=(i == S.clock.index)) for i, p in enumerate(S.clock.phases)],
         "backend": S.settings.sandbox.backend,
-        "teams": [team_admin_row(tid, team, by_id) for tid, team in t.teams.items()],
+        "teams": [team_admin_row(tid, team, by_id) | {"joined": joined.get(tid, 0)}
+                  for tid, team in t.teams.items()],
         "leaderboard": board,
         "tables": t.tables_view(show_hole=True),
         "final_results": t.final_results(),
@@ -731,22 +808,30 @@ async def admin_team(request: Request, tid: str):
     }
 
 
+@app.post("/api/admin/room")
+async def admin_room(request: Request):
+    require_admin(request)
+    body = await json_body(request)
+    action = body.get("action")
+    if action == "close":
+        S.db.set_kv("room_code", None)
+    elif action == "open" and S.clock.phase.type == "setup":
+        if not S.db.get_kv("room_code"):
+            S.db.set_kv("room_code", f"{secrets.randbelow(1_000_000):06d}")
+    else:
+        raise HTTPException(400, "Room joining can only open during setup.")
+    return {"ok": True}
+
+
 @app.post("/api/admin/teams")
 async def admin_create_team(request: Request):
     require_admin(request)
     body = await json_body(request)
-    name = " ".join(str(body.get("name", "")).split())
-    if not TEAM_NAME_RE.match(name):
-        raise HTTPException(400, "Team names are 1-40 letters, numbers, spaces and simple punctuation.")
-    if S.db.one("SELECT 1 FROM teams WHERE name = ?", (name,)):
-        raise HTTPException(409, "A team with that name exists.")
     count = body.get("members", 1)
     if type(count) is not int or not 1 <= count <= 30:
         raise HTTPException(400, "Generate between 1 and 30 member codes.")
+    tid, name = create_team(body.get("name"))
     codes = [auth.new_team_code() for _ in range(count)]
-    tid = "t" + secrets.token_hex(4)
-    S.db.execute("INSERT INTO teams (id, name, code_hash, created_at) VALUES (?,?,?,?)",
-                 (tid, name, auth.code_hash(auth.new_team_code()), time.time()))
     for code in codes:
         S.db.execute("INSERT INTO team_members (team_id, code_hash) VALUES (?,?)",
                      (tid, auth.code_hash(code)))
@@ -828,6 +913,8 @@ async def admin_phase(request: Request):
     elif action == "resume":
         c.resume()
     elif action == "advance":
+        if c.phase.type == "setup":
+            S.db.set_kv("room_code", None)
         c.finish()
         c.advance()
     elif action == "extend":

@@ -6,7 +6,9 @@ let me = null;
 let pollTimer = null;
 let hands = [];
 let names = {};
+let recoveryCode = null;
 const headingBox = h("div");
+const recoveryBox = h("div");
 const uploadsBox = h("div");
 const metricsBox = h("div");
 const historyBox = h("div");
@@ -26,35 +28,89 @@ async function boot() {
   }
 }
 
-function showLogin(message) {
+function showLogin(message, personal = false) {
   clearInterval(pollTimer);
   me = null;
+  recoveryCode = null;
   hands = [];
   names = {};
   clear(handsBox);
   clear(topright, h("a", { href: "/tv", style: { color: "#fff" } }, "Live board"));
-  const input = h("input", { type: "text", placeholder: "XXXX-XXXX-XXXX-…", autocomplete: "off", spellcheck: "false", "aria-label": "Team code" });
-  const displayName = h("input", { type: "text", maxlength: "60", autocomplete: "nickname",
-    placeholder: "Display name (when joining)", "aria-label": "Display name" });
   controlsKey = "";
   controlsMessage = "";
   exportRound = "";
-  const err = h("p", { class: "error" }, message || "");
-  const form = h("form", {
-    onsubmit: async (ev) => {
-      ev.preventDefault();
-      err.textContent = "";
-      try {
-        await api("/api/team/login", { json: { code: input.value, display_name: displayName.value } });
-        boot();
-      } catch (e) { err.textContent = e.message; }
-    },
-  },
-    h("h2", null, "Team sign-in"),
-    h("p", { class: "muted" }, "Enter your personal code. Choose a display name the first time you join."),
-    h("div", { class: "row" }, input, displayName), h("div", { style: { height: "12px" } }), h("button", { type: "submit" }, "Sign in"), err);
+  const code = h("input", {
+    type: "text", inputmode: personal ? "text" : "numeric", maxlength: personal ? 64 : 6,
+    placeholder: personal ? "Personal code" : "6-digit room code", required: true,
+    autocomplete: "off", spellcheck: "false", "aria-label": personal ? "Personal code" : "Room code",
+  });
+  const name = h("input", { type: "text", maxlength: 60, autocomplete: "nickname",
+    placeholder: "Display name", required: !personal, "aria-label": "Display name" });
+  const error = h("p", { class: "error", role: "alert" }, message || "");
+  const submit = h("button", { type: "submit" }, personal ? "Sign in" : "Find my team");
+  const form = h("form", { onsubmit: async (event) => {
+    event.preventDefault();
+    submit.disabled = true;
+    error.textContent = "";
+    try {
+      if (personal) {
+        await api("/api/team/login", { json: { code: code.value, display_name: name.value } });
+        await boot();
+      } else {
+        const entry = { code: code.value.trim(), display_name: name.value };
+        const { teams } = await api("/api/team/room", { json: { code: entry.code } });
+        showTeamPicker(entry, teams);
+      }
+    } catch (e) {
+      error.textContent = e.message;
+    } finally {
+      submit.disabled = false;
+    }
+  } }, h("h2", null, personal ? "Personal sign-in" : "Join PokerBots"),
+  h("div", { class: "row" }, code, name), h("div", { class: "row" }, submit,
+    h("button", { type: "button", class: "secondary", onclick: () => showLogin("", !personal) },
+      personal ? "Use room code" : "Use personal code")), error);
   clear(app, h("div", { class: "card login" }, form));
-  input.focus();
+  code.focus();
+}
+
+function showTeamPicker(entry, teams) {
+  const error = h("p", { class: "error", role: "alert" });
+  const select = h("select", { required: true, "aria-label": "Team" },
+    h("option", { value: "" }, "Choose your team"),
+    teams.map((team) => h("option", { value: team.id }, team.name)));
+  const teamName = h("input", { required: true, maxlength: 40, placeholder: "Team name", "aria-label": "Team name" });
+  const join = h("button", { type: "submit" }, "Join team");
+  const create = h("button", { type: "submit" }, "Create team");
+  const refresh = h("button", { class: "secondary", onclick: async () => {
+    try {
+      const result = await api("/api/team/room", { json: { code: entry.code } });
+      showTeamPicker(entry, result.teams);
+    } catch (e) { error.textContent = e.message; }
+  } }, "Refresh teams");
+  async function enroll(event, details) {
+    event.preventDefault();
+    join.disabled = create.disabled = refresh.disabled = true;
+    error.textContent = "";
+    try {
+      const result = await api("/api/team/room/join", { json: { ...entry, ...details } });
+      recoveryCode = result.recovery_code;
+      await boot();
+    } catch (e) {
+      error.textContent = e.message;
+      join.disabled = create.disabled = refresh.disabled = false;
+    }
+  }
+  clear(app, h("div", { class: "card login" }, h("h2", null, "Choose your team"),
+    h("p", null, `Joining as ${entry.display_name}`),
+    teams.length ? h("form", { class: "row", onsubmit: (event) =>
+      enroll(event, { action: "join", team_id: select.value }) }, select, join)
+      : h("p", null, "No teams yet. Ask your captain to create one, then refresh this list."),
+    h("form", { class: "row", onsubmit: (event) =>
+      enroll(event, { action: "create", team_name: teamName.value }) },
+    h("label", { class: "row" }, "Team captains", teamName), create),
+    h("div", { class: "row" }, refresh,
+      h("button", { class: "secondary", onclick: () => showLogin() }, "Back")), error));
 }
 
 function showDashboard() {
@@ -63,8 +119,9 @@ function showDashboard() {
     h("a", { href: "/market", style: { color: "#fff" } }, "Prediction market"),
     h("a", { href: "/rules", style: { color: "#fff" } }, "Rules & API"),
     h("button", { class: "secondary", style: { color: "#fff", borderColor: "#26466E" }, onclick: async () => { await api("/api/logout", { json: {} }); showLogin(); } }, "Sign out"));
-  clear(app, headingBox, h("div", { class: "grid two" },
+  clear(app, recoveryBox, headingBox, h("div", { class: "grid two" },
     h("div", null, controlsBox, uploadsBox), metricsBox), historyBox);
+  renderRecovery();
   render();
   loadHands();
   clearInterval(pollTimer);
@@ -198,6 +255,14 @@ function render() {
   clear(uploadsBox, upload, versions, kit);
   clear(metricsBox, stats, results, logCard);
   clear(historyBox, handsCard);
+}
+
+function renderRecovery() {
+  const recovery = recoveryCode ? h("details", { class: "card" },
+    h("summary", null, "Save your personal sign-in code"),
+    h("p", null, "Use this private code if you need to sign in again or switch devices."),
+    h("div", { class: "code-box" }, recoveryCode)) : null;
+  clear(recoveryBox, recovery);
 }
 
 function renderControls() {

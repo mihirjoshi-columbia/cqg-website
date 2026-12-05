@@ -153,3 +153,45 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
         })).is_success
         assert (await teammate.get("/api/team/me")).status_code == 401
         assert (await team.get("/api/team/me")).is_success
+
+
+@pytest.mark.asyncio
+async def test_room_code_team_creation_joining_and_recovery(monkeypatch, tmp_path):
+    monkeypatch.setenv("PB_ADMIN_PASSWORD", "test-admin-password")
+    monkeypatch.setenv("PB_DATA_DIR", str(tmp_path))
+    monkeypatch.setenv("PB_SCHEDULE", str(ROOT / "schedules" / "two_day.yaml"))
+    monkeypatch.setenv("PB_BACKEND", "local")
+    monkeypatch.setenv("PB_ALLOW_INSECURE_LOCAL", "1")
+
+    def client():
+        return httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="http://test", headers=HEADERS)
+
+    async with app.router.lifespan_context(app), client() as admin, client() as captain, client() as teammate:
+        assert (await captain.post("/api/admin/room", json={"action": "open"})).status_code == 401
+        assert (await admin.post("/api/admin/login", json={"password": "test-admin-password"})).is_success
+        assert (await admin.post("/api/admin/room", json={"action": "open"})).is_success
+        code = (await admin.get("/api/admin/overview")).json()["room_code"]
+        assert len(code) == 6 and code.isascii() and code.isdigit()
+        wrong = f"{(int(code) + 1) % 1_000_000:06d}"
+        assert (await captain.post("/api/team/room", json={"code": wrong})).status_code == 401
+        create = {"code": code, "display_name": "Captain", "action": "create", "team_name": "Aces"}
+        joined = await captain.post("/api/team/room/join", json=create)
+        assert joined.is_success
+        assert (await captain.post("/api/team/room/join", json=create)).status_code == 409
+        teams = (await teammate.post("/api/team/room", json={"code": code})).json()["teams"]
+        assert [team["name"] for team in teams] == ["Aces"]
+        enroll = {"code": code, "display_name": "Player two", "action": "join", "team_id": teams[0]["id"]}
+        assert (await teammate.post("/api/team/room/join", json=enroll)).is_success
+        assert (await teammate.get("/api/team/me")).json()["display_name"] == "Player two"
+        assert (await teammate.get("/api/team/markets")).json()["credits"] == 1000
+        assert (await admin.get("/api/admin/overview")).json()["teams"][0]["joined"] == 2
+        assert (await admin.post("/api/admin/room", json={"action": "close"})).is_success
+        assert (await teammate.post("/api/team/room", json={"code": code})).status_code == 403
+        assert (await captain.post("/api/logout", json={})).is_success
+        assert (await captain.post("/api/team/login", json={"code": joined.json()["recovery_code"]})).is_success
+        assert (await captain.get("/api/team/me")).json()["display_name"] == "Captain"
+        assert (await admin.post("/api/admin/room", json={"action": "open"})).is_success
+        assert (await admin.post("/api/admin/phase", json={"action": "advance"})).is_success
+        assert (await admin.get("/api/admin/overview")).json()["room_code"] is None
+        assert (await admin.post("/api/admin/room", json={"action": "open"})).status_code == 400
