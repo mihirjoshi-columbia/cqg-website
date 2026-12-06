@@ -229,16 +229,20 @@ def version_row(row, *, team_view: bool = False) -> dict:
     }
 
 
+def seated_finalist(team_id):
+    return S.db.one(
+        "SELECT 1 FROM standings WHERE phase_key = ? AND team_id = ? AND eliminated = 0",
+        (S.clock.phase.key, team_id),
+    ) is not None
+
+
 def upload_allowance(team_id: str) -> dict:
     phase = S.clock.phase
     active = S.tournament.active_version(team_id)
     if not phase.uploads_open or S.clock.status == "finished":
         return {"allowed": False, "remaining": 0, "unlimited": False,
                 "reason": "Uploads are closed during this phase."}
-    if phase.type == "final_table" and not S.db.one(
-        "SELECT 1 FROM standings WHERE phase_key = ? AND team_id = ? AND eliminated = 0",
-        (phase.key, team_id),
-    ):
+    if phase.type == "final_table" and not seated_finalist(team_id):
         return {"allowed": False, "remaining": 0, "unlimited": False,
                 "reason": "Only seated finalists can upload during the Final Table."}
     if phase.uploads_unlimited or active is None:
@@ -467,6 +471,15 @@ def member_upload_allowance(team, member):
     return {"allowed": False, "remaining": 0, "unlimited": False, "reason": reason}
 
 
+def parameters_editable(team, member):
+    if team["disabled"] or S.clock.status == "finished":
+        return False
+    if S.clock.phase.type == "play":
+        return True
+    return (S.clock.phase.type == "final_table" and member is not None
+            and bool(member["can_upload"]) and seated_finalist(team["id"]))
+
+
 @app.get("/market")
 async def market_page():
     return FileResponse(WEB / "market.html")
@@ -540,12 +553,12 @@ async def team_me(request: Request):
     version = S.tournament.active_version(tid)
     version_id = version["id"] if version else None
     config = S.tournament.parameter_config(version_id)
+    member = signed_in_member(request)
     config.update({
         "version": version["version_no"] if version else None,
         "applied_revision": e.parameter_revision if e and e.parameter_version == version_id else None,
-        "editable": phase.type == "play" and not team["disabled"],
+        "editable": parameters_editable(team, member),
     })
-    member = signed_in_member(request)
     rounds = S.tournament.round_results()
     winning_rounds = {r["phase_key"]: [] for r in rounds}
     for r in rounds:
@@ -584,10 +597,12 @@ async def team_me(request: Request):
 
 @app.post("/api/team/parameters")
 async def team_parameters(request: Request):
-    team = require_team(request)
     body = await json_body(request)
-    if team["disabled"] or S.clock.phase.type != "play":
-        raise HTTPException(403, "Live parameters are available during play rounds.")
+    team = require_team(request)
+    if not parameters_editable(team, signed_in_member(request)):
+        raise HTTPException(403, "Final Table controls require a seated finalist's authorized uploader."
+                            if S.clock.phase.type == "final_table" else
+                            "Live parameters are available during play rounds.")
     version = S.tournament.active_version(team["id"])
     if not version or version["version_no"] != body.get("version"):
         raise HTTPException(409, "The active bot changed. Review its controls and try again.")

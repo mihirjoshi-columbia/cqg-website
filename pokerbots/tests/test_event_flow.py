@@ -174,6 +174,15 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
                 state["versions"][0]["version_no"] == version and state["versions"][0]["status"] == "active"))
         assert (await team.get("/api/team/me")).json()["uploads"]["unlimited"]
 
+        assert (await admin.post("/api/admin/phase", json={"action": "pause"})).is_success
+        config = (await team.get("/api/team/me")).json()["parameters"]
+        assert config["editable"]
+        assert not (await teammate.get("/api/team/me")).json()["parameters"]["editable"]
+        change = {"version": config["version"], "revision": config["revision"], "values": {"raise": True}}
+        assert (await teammate.post("/api/team/parameters", json=change)).status_code == 403
+        assert (await team.post("/api/team/parameters", json=change)).is_success
+        assert (await team.get("/api/team/me")).json()["parameters"]["values"] == {"raise": True}
+
         detail = (await admin.get(f"/api/admin/teams/{team_id}")).json()
         assert [member["display_name"] for member in detail["members"]] == ["Ace 🃏", "Ace 🃏"]
         assert (await admin.post(f"/api/admin/teams/{team_id}/action", json={
