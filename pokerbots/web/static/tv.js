@@ -123,6 +123,8 @@ function renderTables() {
 }
 
 const SEAT_POS = [[50, 100], [8, 78], [8, 22], [50, 0], [92, 22], [92, 78]];
+const EIGHT_SEAT_POS = [[50, 100], [17, 87], [4, 50], [17, 13],
+                        [50, 0], [83, 13], [96, 50], [83, 87]];
 
 function renderFinal() {
   const t = snap.tables[0];
@@ -134,7 +136,8 @@ function renderFinal() {
       h("div", { class: "pot" }, t.pot ? `Pot ${chips(t.pot)}` : ""),
       h("div", { class: "act" }, t.last_action ? describeAction(t.last_action, nm) : "")),
     t.seats.map((s, i) => {
-      const [x, y] = SEAT_POS[i % SEAT_POS.length];
+      const seats = t.seats.length > SEAT_POS.length ? EIGHT_SEAT_POS : SEAT_POS;
+      const [x, y] = seats[i];
       const out = s.status === "eliminated";
       return h("div", {
         class: "fseat" + (s.to_act ? " to-act" : "") + (s.folded ? " folded" : "") + (out ? " out" : ""),
