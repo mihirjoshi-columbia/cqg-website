@@ -52,10 +52,15 @@ def main() -> int:
         r = admin.post("/api/admin/teams", json={"name": NAMES[i]})
         if r.status_code == 409:
             continue  # already created on an earlier run
-        code = r.json()["code"]
+        roster = r.json()
+        code = roster["code"]
         first_code = first_code or (NAMES[i], code)
         team = httpx.Client(base_url=args.url, headers=h, timeout=30)
         team.post("/api/team/login", json={"code": code, "display_name": NAMES[i]})
+        team_path = f"/api/admin/teams/{roster['team_id']}"
+        member = admin.get(team_path).json()["members"][0]
+        admin.post(f"{team_path}/action", json={"action": "allow_member_upload",
+                                                "member_id": member["id"]}).raise_for_status()
         bot = ROOT / BOTS[i % len(BOTS)]
         team.post("/api/team/upload", files={"file": (bot.name, bot.read_bytes())})
         print(f"  created {NAMES[i]}")

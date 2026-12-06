@@ -79,8 +79,19 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
         assert "22-minute" in rules
         assert "Day 2" not in rules and "Dealer's Choice" not in rules
 
-        for person in (team, opponent):
-            assert (await person.post("/api/team/upload", files={"file": ("test_bot.py", BOT)})).is_success
+        for person, tid in ((team, team_id), (opponent, other["team_id"])):
+            upload = {"file": ("test_bot.py", BOT)}
+            assert (await person.post("/api/team/upload", files=upload)).status_code == 403
+            detail = (await admin.get(f"/api/admin/teams/{tid}")).json()
+            member_id = detail["members"][0]["id"]
+            assert (await admin.post(f"/api/admin/teams/{tid}/action", json={
+                "action": "allow_member_upload", "member_id": member_id,
+            })).is_success
+            assert (await person.post("/api/team/upload", files=upload)).is_success
+            version = (await person.get("/api/team/me")).json()["versions"][0]
+            assert version["uploader"]["member_id"] == member_id
+            assert "source_ip" not in version["uploader"]
+            assert (await admin.get(f"/api/admin/teams/{tid}")).json()["versions"][0]["uploader"]["source_ip"]
             await wait_for(person, "/api/team/me", lambda state: state["versions"][0]["status"] == "active")
 
         for action in ("advance", "start"):
@@ -189,13 +200,26 @@ async def test_room_code_team_creation_joining_and_recovery(monkeypatch, tmp_pat
         enroll = {"code": code, "display_name": "Player two", "action": "join", "team_id": teams[0]["id"]}
         assert (await teammate.post("/api/team/room/join", json=enroll)).is_success
         assert (await teammate.get("/api/team/me")).json()["display_name"] == "Player two"
+        assert not (await teammate.get("/api/team/me")).json()["uploads"]["allowed"]
+        assert (await captain.get("/api/team/me")).json()["uploads"]["allowed"]
+        team_id = teams[0]["id"]
+        path = f"/api/admin/teams/{team_id}"
+        captain_id = (await admin.get(path)).json()["members"][0]["id"]
+        for action, expected in (("deny_member_upload", False), ("allow_member_upload", True)):
+            assert (await admin.post(f"{path}/action", json={"action": action, "member_id": captain_id})).is_success
+            assert (await captain.get("/api/team/me")).json()["uploads"]["allowed"] == expected
         assert (await teammate.get("/api/team/markets")).json()["credits"] == 1000
         assert (await admin.get("/api/admin/overview")).json()["teams"][0]["joined"] == 2
         assert (await admin.post("/api/admin/room", json={"action": "close"})).is_success
         assert (await teammate.post("/api/team/room", json={"code": code})).status_code == 403
-        assert (await captain.post("/api/logout", json={})).is_success
-        assert (await captain.post("/api/team/login", json={"code": joined.json()["recovery_code"]})).is_success
-        assert (await captain.get("/api/team/me")).json()["display_name"] == "Captain"
+        rotated = await admin.post(f"{path}/action", json={"action": "rotate_member_code",
+                                                          "member_id": captain_id})
+        assert rotated.is_success
+        assert (await captain.get("/api/team/me")).status_code == 401
+        assert (await captain.post("/api/team/login", json={"code": joined.json()["recovery_code"]})).status_code == 401
+        assert (await captain.post("/api/team/login", json={"code": rotated.json()["code"]})).is_success
+        restored = (await captain.get("/api/team/me")).json()
+        assert restored["display_name"] == "Captain" and restored["uploads"]["allowed"]
         assert (await admin.post("/api/admin/room", json={"action": "open"})).is_success
         assert (await admin.post("/api/admin/phase", json={"action": "advance"})).is_success
         assert (await admin.get("/api/admin/overview")).json()["room_code"] is None

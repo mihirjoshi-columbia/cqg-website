@@ -91,7 +91,7 @@ Each bot runs in its own locked-down container for the whole round:
 ## 4. Uploading
 
 1. Enter the organizer’s room code and choose a display name. Have one captain create the team, then join it from the list. You can also sign in with a personal code. Everyone on your team shares one bot and leaderboard entry.
-2. Upload a single `.py` file of 200 KB or less.
+2. Sign in with your personal account to upload a single `.py` file of 200 KB or less. The captain who creates a team with the room code can upload. Organizers can grant access to other signed-in members. Every version records its uploader.
 3. The server checks the syntax, then runs a **smoke test**: hands against simple opponents, in the real sandbox.
 4. Your bot goes live only if it starts within 10 seconds, answers at least 90% of decisions in time, and raises no more than 2 exceptions. A failed test **does not use up your update**.
 5. A new version joins at your next hand. Your chips and P&L carry over.

@@ -213,7 +213,14 @@ def version_row(row, *, team_view: bool = False) -> dict:
         # Older smoke tests exercised the full engine and bots could print those test states.
         if any(key != "nlhe" for key in issues):
             report["log"] = ""
+    author = S.db.one("SELECT member_id, display_name, source_ip FROM bot_uploaders WHERE version_id = ?",
+                      (row["id"],))
+    uploader = None if author is None else {"member_id": author["member_id"],
+                                            "display_name": author["display_name"]}
+    if uploader is not None and not team_view:
+        uploader["source_ip"] = author["source_ip"]
     return {
+        "uploader": uploader,
         "id": row["id"], "version_no": row["version_no"], "filename": row["filename"],
         "sha256": row["sha256"][:12], "size": row["size"], "phase_key": row["phase_key"],
         "status": row["status"], "counted": bool(row["counted"]),
@@ -395,6 +402,8 @@ async def join_room(request: Request):
         "INSERT INTO team_members (team_id, code_hash, display_name) VALUES (?,?,?)",
         (tid, auth.code_hash(recovery_code), name)
     ).lastrowid
+    if action == "create":
+        S.db.execute("INSERT INTO team_uploaders (member_id) VALUES (?)", (member_id,))
     response = team_session(request, tid, member_id, team=team_name, recovery_code=recovery_code)
     if action == "create":
         S.tournament.reload_teams()
@@ -433,9 +442,23 @@ async def logout(request: Request):
 def signed_in_member(request: Request):
     token = request.cookies.get(auth.COOKIE)
     return S.db.one(
-        "SELECT m.id, m.display_name FROM team_members m JOIN member_sessions ms "
-        "ON ms.member_id = m.id WHERE ms.token_hash = ?", (auth.hash_secret(token),)
+        "SELECT m.id, m.display_name, u.member_id IS NOT NULL AS can_upload "
+        "FROM team_members m JOIN member_sessions ms ON ms.member_id = m.id "
+        "LEFT JOIN team_uploaders u ON u.member_id = m.id WHERE ms.token_hash = ?", (auth.hash_secret(token),)
     ) if token else None
+
+
+def member_upload_allowance(team, member):
+    allowance = upload_allowance(team["id"])
+    if not allowance["allowed"]:
+        return allowance
+    if team["disabled"]:
+        reason = "Your team is disabled. Talk to an organizer."
+    elif not member or not member["can_upload"]:
+        reason = "Ask an organizer to grant upload access to your personal account."
+    else:
+        return allowance
+    return {"allowed": False, "remaining": 0, "unlimited": False, "reason": reason}
 
 
 @app.get("/market")
@@ -541,7 +564,7 @@ async def team_me(request: Request):
         "export_rounds": [{"key": p.key, "label": p.label} for p in S.clock.phases[:S.clock.index + 1] if p.plays],
         "team": {"id": tid, "name": team["name"], "disabled": bool(team["disabled"])},
         "phase": S.clock.public(),
-        "uploads": upload_allowance(tid),
+        "uploads": member_upload_allowance(team, member),
         "versions": versions,
         "standing": me,
         "field_size": len(board),
@@ -581,8 +604,9 @@ async def team_parameters(request: Request):
 async def team_upload(request: Request, file: UploadFile = File(...)):
     team = require_team(request)
     tid = team["id"]
-    if team["disabled"]:
-        raise HTTPException(403, "Your team is disabled. Talk to an organizer.")
+    allowance = member_upload_allowance(team, signed_in_member(request))
+    if not allowance["allowed"]:
+        raise HTTPException(403, allowance["reason"])
     if not S.upload_limit.allow(tid):
         raise HTTPException(429, "Too many uploads. Wait a minute.")
     name = Path(file.filename or "bot.py").name
@@ -611,11 +635,14 @@ async def team_upload(request: Request, file: UploadFile = File(...)):
     schema, err = await asyncio.to_thread(check_source)
     if err:
         raise HTTPException(400, err)
-    if S.db.one("SELECT 1 FROM bot_versions WHERE team_id = ? AND status = 'testing'", (tid,)):
-        raise HTTPException(409, "Your previous upload is still being tested.")
-    allowance = upload_allowance(tid)
+    team = require_team(request)
+    member = signed_in_member(request)
+    allowance = member_upload_allowance(team, member)
     if not allowance["allowed"]:
         raise HTTPException(403, allowance["reason"])
+
+    if S.db.one("SELECT 1 FROM bot_versions WHERE team_id = ? AND status = 'testing'", (tid,)):
+        raise HTTPException(409, "Your previous upload is still being tested.")
 
     sha = hashlib.sha256(data).hexdigest()
     no = (S.db.one("SELECT MAX(version_no) AS n FROM bot_versions WHERE team_id = ?",
@@ -625,13 +652,17 @@ async def team_upload(request: Request, file: UploadFile = File(...)):
     path = d / f"v{no}-{sha[:8]}.py"
     path.write_bytes(data)
     os.chmod(path, 0o644)
-    cur = S.db.execute_now(
-        "INSERT INTO bot_versions (team_id, version_no, filename, sha256, path, size, phase_key, "
-        "status, uploaded_at) VALUES (?,?,?,?,?,?,?, 'testing', ?)",
-        (tid, no, name[:100], sha, str(path), len(data), S.clock.phase.key, time.time()))
-    vid = cur.lastrowid
+    with S.db.atomic():
+        cur = S.db.execute(
+            "INSERT INTO bot_versions (team_id, version_no, filename, sha256, path, size, phase_key, "
+            "status, uploaded_at) VALUES (?,?,?,?,?,?,?, 'testing', ?)",
+            (tid, no, name[:100], sha, str(path), len(data), S.clock.phase.key, time.time()))
+        vid = cur.lastrowid
+        S.db.execute("INSERT INTO bot_uploaders (version_id, member_id, display_name, source_ip) VALUES (?,?,?,?)",
+                     (vid, member["id"], member["display_name"], client_ip(request)))
     if schema:
         S.db.set_kv(f"parameters:{vid}", schema)
+    S.db.flush()
     asyncio.create_task(run_smoke(vid))
     return {"ok": True, "version_no": no, "status": "testing"}
 
@@ -650,6 +681,14 @@ async def run_smoke(version_id: int) -> None:
             log.exception("smoke test crashed")
             report = {"passed": False, "reason": f"Test harness error: {type(e).__name__}", "log": ""}
     tid = row["team_id"]
+    if not S.db.one("SELECT 1 FROM bot_versions WHERE id = ? AND status = 'testing'", (version_id,)):
+        return
+    if not S.db.one("SELECT 1 FROM bot_uploaders a JOIN team_uploaders u ON u.member_id = a.member_id "
+                    "JOIN teams t ON t.id = ? AND t.disabled = 0 WHERE a.version_id = ?", (tid, version_id)):
+        report["reason"] = "Upload access is no longer available for this submission."
+        S.db.execute_now("UPDATE bot_versions SET status = 'rejected', report = ? WHERE id = ?",
+                         (json.dumps(report), version_id))
+        return
     if not report["passed"]:
         S.db.execute_now("UPDATE bot_versions SET status = 'failed', report = ? WHERE id = ?",
                          (json.dumps(report), version_id))
@@ -806,7 +845,9 @@ async def admin_team(request: Request, tid: str):
             "container": t.container_stats.get(e.proc.container_name) if e.proc and e.proc.container_name else None,
         },
         "members": [dict(row) for row in S.db.query(
-            "SELECT id, display_name FROM team_members WHERE team_id = ? ORDER BY id", (tid,))],
+            "SELECT m.id, m.display_name, u.member_id IS NOT NULL AS can_upload "
+            "FROM team_members m LEFT JOIN team_uploaders u ON m.id = u.member_id "
+            "WHERE m.team_id = ? ORDER BY m.id", (tid,))],
         "standings": standings,
         "grants": grants,
         "uploads": upload_allowance(tid),
@@ -869,14 +910,34 @@ async def admin_team_action(request: Request, tid: str):
         S.db.execute_now("INSERT INTO team_members (team_id, code_hash) VALUES (?,?)",
                          (tid, auth.code_hash(code)))
         result["code"] = code
-    elif action == "revoke_member":
+    elif action in ("allow_member_upload", "deny_member_upload", "rotate_member_code", "revoke_member"):
         member_id = body.get("member_id")
-        if type(member_id) is not int:
-            raise HTTPException(400, "Choose a member code to revoke.")
-        S.db.execute("DELETE FROM sessions WHERE token_hash IN "
-                     "(SELECT ms.token_hash FROM member_sessions ms JOIN team_members m "
-                     "ON m.id = ms.member_id WHERE m.team_id = ? AND m.id = ?)", (tid, member_id))
-        S.db.execute_now("DELETE FROM team_members WHERE team_id = ? AND id = ?", (tid, member_id))
+        if type(member_id) is not int or not 0 < member_id < 2**63:
+            raise HTTPException(400, "Choose a team member.")
+        member = S.db.one("SELECT id, display_name FROM team_members WHERE team_id = ? AND id = ?", (tid, member_id))
+        if member is None:
+            raise HTTPException(404, "That member is unavailable.")
+        if action == "allow_member_upload":
+            if not member["display_name"]:
+                raise HTTPException(400, "The member must sign in before you grant upload access.")
+            S.db.execute("INSERT OR IGNORE INTO team_uploaders (member_id) VALUES (?)", (member_id,))
+        else:
+            S.db.execute("UPDATE bot_versions SET status = 'rejected', report = ? WHERE status = 'testing' "
+                         "AND id IN (SELECT version_id FROM bot_uploaders WHERE member_id = ?)",
+                         (json.dumps({"passed": False, "reason": "The uploader's access changed."}), member_id))
+        if action == "deny_member_upload":
+            S.db.execute("DELETE FROM team_uploaders WHERE member_id = ?", (member_id,))
+        elif action in ("rotate_member_code", "revoke_member"):
+            S.db.execute("DELETE FROM sessions WHERE token_hash IN "
+                         "(SELECT token_hash FROM member_sessions WHERE member_id = ?)", (member_id,))
+            if action == "rotate_member_code":
+                code = auth.new_team_code()
+                S.db.execute("UPDATE team_members SET code_hash = ? WHERE id = ?", (auth.code_hash(code), member_id))
+                result["code"] = code
+            else:
+                S.db.execute("DELETE FROM team_members WHERE id = ?", (member_id,))
+        S.db.audit("admin", action, {"team_id": tid, "member_id": member_id})
+        return result
     elif action == "new_code":
         code = auth.new_team_code()
         S.db.execute_now("UPDATE teams SET code_hash = ? WHERE id = ?", (auth.code_hash(code), tid))

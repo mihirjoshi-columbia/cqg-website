@@ -95,6 +95,15 @@ CREATE TABLE IF NOT EXISTS member_sessions (
     token_hash  TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
     member_id   INTEGER NOT NULL REFERENCES team_members(id) ON DELETE CASCADE
 );
+CREATE TABLE IF NOT EXISTS team_uploaders (
+    member_id INTEGER PRIMARY KEY REFERENCES team_members(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS bot_uploaders (
+    version_id   INTEGER PRIMARY KEY REFERENCES bot_versions(id) ON DELETE CASCADE,
+    member_id    INTEGER NOT NULL,
+    display_name TEXT NOT NULL,
+    source_ip    TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS market_wallets (
     member_id INTEGER PRIMARY KEY,
     credits INTEGER NOT NULL DEFAULT 1000

@@ -199,11 +199,12 @@ function render() {
   const versions = h("div", { class: "card" }, h("h2", null, "Versions"),
     me.versions.length === 0 ? h("p", { class: "muted" }, "Nothing uploaded yet.") :
       h("div", { class: "scroll-x" }, h("table", { class: "data" },
-        h("thead", null, h("tr", null, h("th", null, "Version"), h("th", null, "File"), h("th", null, "Status"), h("th", null, "Uploaded"), h("th", null, "Phase"))),
+        h("thead", null, h("tr", null, h("th", null, "Version"), h("th", null, "File"), h("th", null, "Status"), h("th", null, "Uploaded"), h("th", null, "Uploaded by"), h("th", null, "Phase"))),
         h("tbody", null, me.versions.map((v) => h("tr", null,
           h("td", null, `v${v.version_no}`), h("td", { class: "mono" }, v.filename),
           h("td", null, h("span", { class: "pill " + v.status }, v.status)),
-          h("td", null, timeAgo(v.uploaded_at)), h("td", { class: "muted" }, v.phase_key)))))));
+          h("td", null, timeAgo(v.uploaded_at)), h("td", null, v.uploader?.display_name ?? "—"),
+          h("td", { class: "muted" }, v.phase_key)))))));
 
   // ---- stats + log
   const s = me.stats, tm = me.timing;

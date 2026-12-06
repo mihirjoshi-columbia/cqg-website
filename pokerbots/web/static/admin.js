@@ -188,7 +188,7 @@ function renderDetail() {
         h("div", { class: "code-box" }, r.code),
         h("button", { class: "secondary", onclick: () => clear(personalCode) }, "Dismiss")));
       return r;
-    }, ["member_code", "new_code"].includes(action) ? null : `${action}: done`);
+    }, ["member_code", "new_code", "rotate_member_code"].includes(action) ? null : `${action}: done`);
   };
   const L = d.live;
   const s = L ? L.stats : null, tm = L ? L.timing : null;
@@ -203,7 +203,12 @@ function renderDetail() {
       h("button", { class: "secondary", onclick: teamAct("member_code") }, "Generate personal code")),
     h("h3", null, "Team members"),
     h("ul", null, d.members.map((member) => h("li", { class: "row" },
-      h("span", null, member.display_name || "Unclaimed code"),
+      h("span", null, member.display_name ? `${member.display_name} · #${member.id}` : "Unclaimed code"),
+      member.display_name ? h("button", { class: "secondary", onclick: teamAct(
+        member.can_upload ? "deny_member_upload" : "allow_member_upload", null, member.id
+      ) }, member.can_upload ? "Remove upload access" : "Allow uploads") : null,
+      member.display_name ? h("button", { class: "secondary", onclick: teamAct("rotate_member_code",
+        "Replace the personal code and sign this member out?", member.id) }, "Replace code") : null,
       h("button", { class: "secondary", onclick: teamAct("revoke_member",
         "Revoke this personal code and sign out its holder?", member.id) }, "Revoke code")))),
     h("p", { class: "muted" }, `Uploads: ${d.uploads.unlimited ? "unlimited" : d.uploads.allowed ? d.uploads.remaining + " left" : d.uploads.reason}`),
@@ -226,7 +231,10 @@ function renderDetail() {
     h("h3", { style: { margin: "14px 0 4px", fontSize: "14px" } }, "Versions"),
     h("table", { class: "data" }, h("tbody", null, d.versions.map((v) => h("tr", null,
       h("td", null, `v${v.version_no}`), h("td", null, h("span", { class: "pill " + v.status }, v.status)), h("td", { class: "mono" }, v.filename),
-      h("td", { class: "mono" }, v.sha256), h("td", null, timeAgo(v.uploaded_at)),
+      h("td", { class: "mono" }, v.sha256),
+      h("td", { title: new Date(v.uploaded_at * 1000).toISOString() }, timeAgo(v.uploaded_at)),
+      h("td", { title: v.uploader?.source_ip }, v.uploader
+        ? `${v.uploader.display_name} · #${v.uploader.member_id}` : "Uploader not recorded"),
       h("td", { class: "muted" }, v.report ? (v.report.passed ? `ok · ${v.report.mean_ms}ms avg` : v.report.reason) : ""))))),
     h("h3", { style: { margin: "14px 0 4px", fontSize: "14px" } }, "Live log"),
     h("pre", { class: "log" }, (L && L.log) || (d.versions[0] && d.versions[0].report && d.versions[0].report.log) || "(empty)"));
