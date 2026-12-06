@@ -57,26 +57,13 @@ phases:
   - key: d2_adjust
     label: "Day 2: adjust your bot for dealer's choice"
     type: adjust
-    minutes: 30
+    minutes: 15
     auto_next: true
 
   - key: d2_play
     label: "Day 2: Dealer's Choice"
     type: play
-    minutes: 105
-    variants: [nlhe, plo, red_river, short_deck, crazy_pineapple]
-    updates: 0
-
-  - key: f_adjust
-    label: "Final hour: last adjustments"
-    type: adjust
-    minutes: 10
-    auto_next: true
-
-  - key: f_play
-    label: "Final hour: Dealer's Choice"
-    type: play
-    minutes: 20
+    minutes: 40
     variants: [nlhe, plo, red_river, short_deck, crazy_pineapple]
     updates: 0
     auto_next: true
@@ -84,7 +71,7 @@ phases:
   - key: f_table
     label: Final Table
     type: final_table
-    minutes: 30
+    minutes: 20
     seats: 6
     variants: [nlhe]
     action_delay: 1.5      # slow enough for the room to follow

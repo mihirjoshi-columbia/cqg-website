@@ -20,12 +20,11 @@ def test_schedules_load(name):
 def test_two_day_shape():
     _, phases = load_schedule(ROOT / "schedules" / "two_day.yaml")
     keys = [p.key for p in phases]
-    assert keys.index("d1_play") < keys.index("d2_adjust") < keys.index("d2_play") \
-        < keys.index("f_adjust") < keys.index("f_play") < keys.index("f_table")
-    ft = next(p for p in phases if p.type == "final_table")
-    assert ft.seats == 6 and ft.settings["max_rebuys"] == 0 and ft.minutes == 30
-    adj = next(p for p in phases if p.key == "d2_adjust")
-    assert adj.minutes == 30 and adj.uploads_unlimited
+    assert keys[keys.index("d1_break") + 1:] == ["d2_adjust", "d2_play", "f_table", "done"]
+    adjust, play, final = phases[-4:-1]
+    assert [adjust.minutes, play.minutes, final.minutes] == [15, 40, 20]
+    assert adjust.uploads_unlimited and adjust.auto_next and play.auto_next
+    assert final.seats == 6 and final.settings["max_rebuys"] == 0 and final.variants == ["nlhe"]
 
 
 def test_clock_persists_and_pauses(tmp_path):
