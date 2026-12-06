@@ -235,6 +235,12 @@ def upload_allowance(team_id: str) -> dict:
     if not phase.uploads_open or S.clock.status == "finished":
         return {"allowed": False, "remaining": 0, "unlimited": False,
                 "reason": "Uploads are closed during this phase."}
+    if phase.type == "final_table" and not S.db.one(
+        "SELECT 1 FROM standings WHERE phase_key = ? AND team_id = ? AND eliminated = 0",
+        (phase.key, team_id),
+    ):
+        return {"allowed": False, "remaining": 0, "unlimited": False,
+                "reason": "Only seated finalists can upload during the Final Table."}
     if phase.uploads_unlimited or active is None:
         return {"allowed": True, "remaining": None, "unlimited": True, "reason": None,
                 "counts": False}

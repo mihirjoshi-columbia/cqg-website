@@ -71,6 +71,7 @@ phases:
   - key: f_table
     label: Final Table
     type: final_table
+    updates: null          # unlimited successful uploads for seated finalists
     minutes: 20
     seats: 6
     variants: [nlhe]

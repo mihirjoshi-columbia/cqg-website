@@ -29,7 +29,7 @@ class Phase:
     type: str
     minutes: float | None = None
     variants: list[str] = field(default_factory=lambda: ["nlhe"])
-    updates: int | None = None     # uploads allowed during play; None = unlimited
+    updates: int | None = None     # uploads allowed during play and finals; None = unlimited
     auto_next: bool = False
     seats: int = 6
     settings: dict = field(default_factory=dict)
@@ -40,11 +40,11 @@ class Phase:
 
     @property
     def uploads_unlimited(self) -> bool:
-        return self.type in ("setup", "adjust") or (self.type == "play" and self.updates is None)
+        return self.type in ("setup", "adjust") or (self.plays and self.updates is None)
 
     @property
     def uploads_open(self) -> bool:
-        return self.type in ("setup", "adjust", "play")
+        return self.type in ("setup", "adjust", "play") or (self.type == "final_table" and self.updates != 0)
 
     def s(self, name):
         return self.settings[name]
@@ -84,7 +84,7 @@ def load_schedule(path: str | Path) -> tuple[str, list[Phase]]:
             settings["max_rebuys"] = 0
         phases.append(Phase(
             key=key, label=raw.get("label", key), type=t, minutes=raw.get("minutes"),
-            variants=variants, updates=raw.get("updates", 0) if t == "play" else None,
+            variants=variants, updates=raw.get("updates", 0) if t in ("play", "final_table") else None,
             auto_next=bool(raw.get("auto_next", False)), seats=int(raw.get("seats", 6)),
             settings=settings,
         ))

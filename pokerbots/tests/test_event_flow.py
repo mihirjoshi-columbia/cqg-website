@@ -162,6 +162,18 @@ async def test_members_settings_exports_and_round_reset(monkeypatch, tmp_path):
             first = next(hand for hand in hands if hand["round"] == phase)
             assert first["starting_stack"] == "10000"
 
+        for phase in ("d1_break", "d2_adjust", "d2_play", "f_table"):
+            state = (await admin.post("/api/admin/phase", json={"action": "advance"})).json()["phase"]
+            assert state["key"] == phase
+        assert not (await team.get("/api/team/me")).json()["uploads"]["allowed"]
+        assert (await admin.post("/api/admin/phase", json={"action": "start"})).is_success
+        await wait_for(team, "/api/team/me", lambda state: state["uploads"]["unlimited"])
+        for version in (3, 4):
+            assert (await team.post("/api/team/upload", files={"file": ("final.py", BOT)})).is_success
+            await wait_for(team, "/api/team/me", lambda state: (
+                state["versions"][0]["version_no"] == version and state["versions"][0]["status"] == "active"))
+        assert (await team.get("/api/team/me")).json()["uploads"]["unlimited"]
+
         detail = (await admin.get(f"/api/admin/teams/{team_id}")).json()
         assert [member["display_name"] for member in detail["members"]] == ["Ace 🃏", "Ace 🃏"]
         assert (await admin.post(f"/api/admin/teams/{team_id}/action", json={

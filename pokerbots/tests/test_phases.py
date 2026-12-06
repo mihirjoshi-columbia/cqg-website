@@ -25,6 +25,7 @@ def test_two_day_shape():
     assert [adjust.minutes, play.minutes, final.minutes] == [15, 40, 20]
     assert adjust.uploads_unlimited and adjust.auto_next and play.auto_next
     assert play.uploads_unlimited
+    assert final.uploads_open and final.uploads_unlimited
     assert final.seats == 6 and final.settings["max_rebuys"] == 0 and final.variants == ["nlhe"]
 
 
