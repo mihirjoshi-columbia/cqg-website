@@ -65,7 +65,7 @@ phases:
     type: play
     minutes: 40
     variants: [nlhe, plo, red_river, short_deck, crazy_pineapple]
-    updates: 0
+    updates: null          # unlimited successful uploads during qualifying
     auto_next: true
 
   - key: f_table

@@ -40,7 +40,7 @@ class Phase:
 
     @property
     def uploads_unlimited(self) -> bool:
-        return self.type in ("setup", "adjust")
+        return self.type in ("setup", "adjust") or (self.type == "play" and self.updates is None)
 
     @property
     def uploads_open(self) -> bool:
@@ -84,7 +84,7 @@ def load_schedule(path: str | Path) -> tuple[str, list[Phase]]:
             settings["max_rebuys"] = 0
         phases.append(Phase(
             key=key, label=raw.get("label", key), type=t, minutes=raw.get("minutes"),
-            variants=variants, updates=raw.get("updates") if t == "play" else None,
+            variants=variants, updates=raw.get("updates", 0) if t == "play" else None,
             auto_next=bool(raw.get("auto_next", False)), seats=int(raw.get("seats", 6)),
             settings=settings,
         ))
