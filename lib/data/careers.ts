@@ -23,7 +23,6 @@ export const internshipByName: Record<string, string> = {
     "Sindhu Chalasani": "Google",
     "Siddharth Rout": "Palantir",
     "Ryan Kim": "Optiver",
-    "Sophia Tang": "Akuna Capital",
     "Keona Tang": "Google",
 };
 
