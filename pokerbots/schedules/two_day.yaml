@@ -69,12 +69,12 @@ phases:
     auto_next: true
 
   - key: f_table
-    label: Final Table
+    label: "Final Table · Dealer's Choice"
     type: final_table
     updates: null          # unlimited successful uploads for seated finalists
     minutes: 20
     seats: 6
-    variants: [nlhe]
+    variants: [nlhe, plo, red_river, short_deck, crazy_pineapple]
     action_delay: 1.5      # slow enough for the room to follow
     hand_delay: 3.0
     show_hole_cards: true
