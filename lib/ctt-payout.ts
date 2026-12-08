@@ -17,11 +17,11 @@ export const RECEIPT_CATEGORIES: { value: CttReceiptCategory; label: string }[] 
     { value: "lodging", label: "Lodging" },
 ];
 
-// Payout details, and travel receipts, must be in by this moment to be paid out: Monday, December 7,
+// Payout details, and travel receipts, must be in by this moment to be paid out: Saturday, December 12,
 // 2026 at 11:59 PM Eastern (EST, UTC-5). Lodging receipts have no deadline. Always check on the
 // server: the dashboards and the actions both call payoutOpen() when they run.
-export const PAYOUT_DEADLINE_MS = new Date("2026-12-07T23:59:59-05:00").getTime();
-export const PAYOUT_DEADLINE_LABEL = "Monday, December 7 at 11:59 PM ET";
+export const PAYOUT_DEADLINE_MS = new Date("2026-12-12T23:59:59-05:00").getTime();
+export const PAYOUT_DEADLINE_LABEL = "Saturday, December 12 at 11:59 PM ET";
 
 export function payoutOpen(): boolean {
     return Date.now() <= PAYOUT_DEADLINE_MS;
@@ -31,12 +31,12 @@ export function isAcceptedCompetitor(status: CttApplication["status"]): boolean 
     return (PAYOUT_STATUSES as readonly string[]).includes(status);
 }
 
-// Receipt upload is for accepted competitors who asked for travel help, plus the external ones who
-// never answered the question. Columbia/Barnard applicants aren't asked about travel.
+// Accepted competitors can upload reimbursement receipts in either portal. Lodging is available
+// even after the travel/payout deadline.
 export function canUploadReceipts(
-    app: Pick<CttApplication, "status" | "applicant_type" | "travel_needed">
+    app: Pick<CttApplication, "status">
 ): boolean {
-    return isAcceptedCompetitor(app.status) && app.applicant_type === "external" && app.travel_needed !== false;
+    return isAcceptedCompetitor(app.status);
 }
 
 export interface CttPayout {
