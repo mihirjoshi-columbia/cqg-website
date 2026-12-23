@@ -13,7 +13,7 @@ import DistributionDeskCard from "./DistributionDeskCard";
 import CpCard from "./CpCard";
 import PromotedEventCards from "./PromotedEventCards";
 import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
-import { canUploadReceipts, loadCttPayout, payoutOpen } from "@/lib/ctt-payout";
+import { canUploadReceipts, loadCttPayout, payoutDeadlineLabel, payoutFormOpen } from "@/lib/ctt-payout";
 import { isTestAccount } from "@/lib/test-accounts";
 import type { CqgProfile } from "@/lib/supabase/types";
 
@@ -66,7 +66,7 @@ export default async function DashboardPage() {
             CTT Live
         </Link>
     ) : null;
-    if (payout && !payout.info && payoutOpen()) {
+    if (payout && !payout.info && payoutFormOpen(payout)) {
         return (
             <div className="portal-shell">
                 <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
@@ -88,7 +88,7 @@ export default async function DashboardPage() {
                         </form>
                     </div>
                 </div>
-                <CttPayoutGate accent="sky" travelReceipts={canUploadReceipts(payout.application)} />
+                <CttPayoutGate accent="sky" travelReceipts={canUploadReceipts(payout.application)} deadline={payoutDeadlineLabel(payout)} />
             </div>
         );
     }

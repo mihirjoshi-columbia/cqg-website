@@ -8,7 +8,6 @@ import { revalidatePath } from "next/cache";
 import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { insertRow, upsertRow } from "@/lib/supabase/helpers";
 import {
-    PAYOUT_DEADLINE_LABEL,
     RECEIPT_CATEGORIES,
     RECEIPT_LIMIT,
     RECEIPT_MAX_BYTES,
@@ -17,7 +16,8 @@ import {
     loadCttPayout,
     parseAmountCents,
     parsePayoutInfo,
-    payoutOpen,
+    payoutDeadlineLabel,
+    payoutFormOpen,
     sniffReceiptType,
     travelDeadlineLabel,
     travelUploadOpen,
@@ -46,8 +46,8 @@ function refreshDashboards() {
 export async function savePayoutInfoAction(_prev: PayoutActionState, formData: FormData): Promise<PayoutActionState> {
     const payout = await currentPayout();
     if (!payout) return { error: NOT_ELIGIBLE };
-    if (!payoutOpen()) {
-        return { error: `Payout details closed on ${PAYOUT_DEADLINE_LABEL}. Email us if something needs to change.` };
+    if (!payoutFormOpen(payout)) {
+        return { error: `Payout details closed on ${payoutDeadlineLabel(payout)}. Email us if something needs to change.` };
     }
 
     const parsed = parsePayoutInfo(formData);

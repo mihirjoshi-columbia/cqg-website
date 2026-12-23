@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import PayoutInfoForm from "./PayoutInfoForm";
-import { PAYOUT_DEADLINE_LABEL } from "@/lib/ctt-payout";
 import type { CttPayoutInfo } from "@/lib/supabase/types";
 
 // The saved details, with a button to edit them. The parent keys this on updated_at, so a
@@ -11,10 +10,12 @@ export default function PayoutDetails({
     info,
     accent,
     editable,
+    deadline,
 }: {
     info: CttPayoutInfo;
     accent: "pink" | "sky";
     editable: boolean;
+    deadline: string;
 }) {
     const [editing, setEditing] = useState(false);
 
@@ -46,11 +47,11 @@ export default function PayoutDetails({
                     <button type="button" onClick={() => setEditing(true)} className="btn-cqg btn-outline-navy btn-sm w-fit">
                         Edit details
                     </button>
-                    <p className="field-hint">You can edit your details until {PAYOUT_DEADLINE_LABEL}.</p>
+                    <p className="field-hint">You can edit your details until {deadline}.</p>
                 </>
             ) : (
                 <p className="field-hint">
-                    Payout details closed on {PAYOUT_DEADLINE_LABEL}, so they can&apos;t be edited. Email us if
+                    Payout details closed on {deadline}, so they can&apos;t be edited. Email us if
                     something is wrong.
                 </p>
             )}

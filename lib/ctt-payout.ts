@@ -19,7 +19,8 @@ export const RECEIPT_CATEGORIES: { value: CttReceiptCategory; label: string }[] 
 
 // Payout details, and travel receipts, must be in by this moment to be paid out: Saturday, December 12,
 // 2026 at 11:59 PM Eastern (EST, UTC-5). Lodging receipts have no deadline. Always check on the
-// server: the dashboards and the actions both call payoutOpen() or travelUploadOpen() when they run.
+// server: the dashboards and the actions both call payoutFormOpen() or travelUploadOpen()
+// when they run.
 export const PAYOUT_DEADLINE_MS = new Date("2026-12-12T23:59:59-05:00").getTime();
 export const PAYOUT_DEADLINE_LABEL = "Saturday, December 12 at 11:59 PM ET";
 
@@ -29,8 +30,36 @@ export function payoutOpen(): boolean {
 
 // Travel receipts reopen until Tuesday, January 5, 2027 at 11:59 PM Eastern, only for competitors who
 // asked for travel help and gave payout details but uploaded nothing before the original deadline.
-export const LATE_TRAVEL_DEADLINE_MS = new Date("2027-01-05T23:59:59-05:00").getTime();
-export const LATE_TRAVEL_DEADLINE_LABEL = "Tuesday, January 5 at 11:59 PM ET";
+export const LATE_DEADLINE_MS = new Date("2027-01-05T23:59:59-05:00").getTime();
+export const LATE_DEADLINE_LABEL = "Tuesday, January 5 at 11:59 PM ET";
+
+// Applications (all on a competition team, all asked for travel help) that missed the payout form. It is
+// reopened for them until the late deadline, and travel uploads open once they have filled it in.
+const LATE_PAYOUT_APPLICATION_IDS: readonly string[] = [
+    "29f9a7ba-9fff-4a04-8105-9ba17b0984c6",
+    "36d17970-25a8-4e14-9eb6-60c83b31b72c",
+    "41c61e2d-dbe9-4b70-ac17-01950a843a05",
+    "47bd35b6-f8e9-4c4b-b13e-3a24560f3ca4",
+    "4cfbcc2e-4dea-43ac-9f64-301187aad136",
+    "7ac6d992-104b-4d8e-b576-92decf4ed5a4",
+    "9140c255-dc5e-4104-9858-38d0c0409cf3",
+    "9406a5bb-a7f7-40ae-a96f-8466fb7d8203",
+    "c8be4f3f-bf76-4939-a913-99fa1e87f44c",
+    "cd70afb0-8dbf-4655-9478-96925ff8a468",
+];
+
+type PayoutEligibility = { application: Pick<CttApplication, "id"> };
+
+export function payoutFormOpen({ application }: PayoutEligibility): boolean {
+    return payoutOpen() || (Date.now() <= LATE_DEADLINE_MS && LATE_PAYOUT_APPLICATION_IDS.includes(application.id));
+}
+
+// The payout form deadline that applies to this competitor, for display.
+export function payoutDeadlineLabel({ application }: PayoutEligibility): string {
+    return !payoutOpen() && LATE_PAYOUT_APPLICATION_IDS.includes(application.id)
+        ? LATE_DEADLINE_LABEL
+        : PAYOUT_DEADLINE_LABEL;
+}
 
 type TravelEligibility = {
     application: Pick<CttApplication, "status" | "travel_needed">;
@@ -48,12 +77,12 @@ function hasLateTravelExtension({ application, info, receipts }: TravelEligibili
 }
 
 export function travelUploadOpen(payout: TravelEligibility): boolean {
-    return payoutOpen() || (Date.now() <= LATE_TRAVEL_DEADLINE_MS && hasLateTravelExtension(payout));
+    return payoutOpen() || (Date.now() <= LATE_DEADLINE_MS && hasLateTravelExtension(payout));
 }
 
 // The travel deadline that applies to this competitor, for display.
 export function travelDeadlineLabel(payout: TravelEligibility): string {
-    return !payoutOpen() && hasLateTravelExtension(payout) ? LATE_TRAVEL_DEADLINE_LABEL : PAYOUT_DEADLINE_LABEL;
+    return !payoutOpen() && hasLateTravelExtension(payout) ? LATE_DEADLINE_LABEL : PAYOUT_DEADLINE_LABEL;
 }
 
 export function isAcceptedCompetitor(status: CttApplication["status"]): boolean {
