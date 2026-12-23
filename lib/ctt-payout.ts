@@ -37,16 +37,17 @@ export const LATE_DEADLINE_LABEL = "Tuesday, January 5 at 11:59 PM ET";
 // reopened for them until the late deadline, and travel uploads open once they have filled it in.
 const LATE_PAYOUT_APPLICATION_IDS: readonly string[] = [
     "29f9a7ba-9fff-4a04-8105-9ba17b0984c6",
-    "36d17970-25a8-4e14-9eb6-60c83b31b72c",
     "41c61e2d-dbe9-4b70-ac17-01950a843a05",
     "47bd35b6-f8e9-4c4b-b13e-3a24560f3ca4",
     "4cfbcc2e-4dea-43ac-9f64-301187aad136",
-    "7ac6d992-104b-4d8e-b576-92decf4ed5a4",
     "9140c255-dc5e-4104-9858-38d0c0409cf3",
     "9406a5bb-a7f7-40ae-a96f-8466fb7d8203",
     "c8be4f3f-bf76-4939-a913-99fa1e87f44c",
-    "cd70afb0-8dbf-4655-9478-96925ff8a468",
 ];
+
+// Applications that gave payout details but aren't eligible for travel reimbursement, so the late travel
+// extension doesn't apply to them.
+const LATE_TRAVEL_EXCLUDED_APPLICATION_IDS: readonly string[] = ["ba704e4c-4dfa-4ce1-af15-b9cdb46fe7d6"];
 
 type PayoutEligibility = { application: Pick<CttApplication, "id"> };
 
@@ -62,7 +63,7 @@ export function payoutDeadlineLabel({ application }: PayoutEligibility): string 
 }
 
 type TravelEligibility = {
-    application: Pick<CttApplication, "status" | "travel_needed">;
+    application: Pick<CttApplication, "id" | "status" | "travel_needed">;
     info: object | null;
     receipts: Pick<CttReceipt, "uploaded_at">[];
 };
@@ -71,6 +72,7 @@ function hasLateTravelExtension({ application, info, receipts }: TravelEligibili
     return (
         isAcceptedCompetitor(application.status) &&
         application.travel_needed === true &&
+        !LATE_TRAVEL_EXCLUDED_APPLICATION_IDS.includes(application.id) &&
         info !== null &&
         receipts.every((r) => new Date(r.uploaded_at).getTime() > PAYOUT_DEADLINE_MS)
     );
