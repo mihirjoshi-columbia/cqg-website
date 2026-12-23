@@ -6,6 +6,7 @@ import { createClient, createServiceRoleClient } from "@/lib/supabase/server";
 import { insertRow, updateRow } from "@/lib/supabase/helpers";
 import { parseCttApplicationExtras } from "@/lib/ctt-application";
 import { removeReceiptFiles } from "@/lib/ctt-payout";
+import { removeReimbursementFiles } from "@/lib/reimbursements";
 import { isTestAccount } from "@/lib/test-accounts";
 import { RESUME_MAX_BYTES, RESUME_MAX_LABEL, looksLikePdf } from "@/lib/resume-file";
 import { GRAD_YEARS } from "@/lib/data/grad-years";
@@ -166,6 +167,7 @@ export async function deleteAccountAction() {
     // Best-effort — the account deletion below is what actually matters.
     await admin.storage.from("resumes").remove([`cqg/${user.id}/resume.pdf`]);
     await removeReceiptFiles(admin, user.id);
+    await removeReimbursementFiles(admin, user.id);
     await admin.auth.admin.deleteUser(user.id);
 
     try {

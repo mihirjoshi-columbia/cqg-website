@@ -14,30 +14,11 @@ import {
     RECEIPT_MAX_LABEL,
     formatCents,
 } from "@/lib/ctt-payout";
+import { shrinkImage } from "@/lib/browser/shrink-image";
 import { openBlankTab, showUrlInTab, closeTab } from "@/lib/browser/open-tab";
 import type { CttReceipt } from "@/lib/supabase/types";
 
 const initialState: PayoutActionState = {};
-
-// Phone photos are often over the upload limit, so scale large ones down before sending.
-async function shrinkImage(file: File): Promise<File | null> {
-    try {
-        const bitmap = await createImageBitmap(file);
-        const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.round(bitmap.width * scale);
-        canvas.height = Math.round(bitmap.height * scale);
-        const context = canvas.getContext("2d");
-        if (!context) return null;
-        context.fillStyle = "#fff";
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
-        return blob ? new File([blob], `${file.name.replace(/\.\w+$/, "")}.jpg`, { type: "image/jpeg" }) : null;
-    } catch {
-        return null;
-    }
-}
 
 // travelOpen is false after the deadline: travel receipts can no longer be added or removed, but
 // lodging ones can.

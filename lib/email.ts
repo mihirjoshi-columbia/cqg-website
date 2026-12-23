@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { formatEventWhen } from "@/lib/events";
+import type { ReimbursementStatus } from "@/lib/supabase/types";
 
 function client() {
     return new Resend(process.env.RESEND_API_KEY);
@@ -245,6 +246,93 @@ export async function sendEventRsvpEmail(
         subject: `You're confirmed: ${event.title}`,
         html: brandedEmailHtml({ heading: esc(heading), bodyHtml, ctaLabel, ctaHref }),
         text: brandedEmailText({ heading, bodyText: stripHtml(bodyHtml), ctaLabel, ctaHref }),
+    });
+}
+
+function escapeHtml(value: string): string {
+    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function siteUrl(): string {
+    return process.env.NEXT_PUBLIC_SITE_URL || "https://www.columbiaquantgroup.com";
+}
+
+// Reimbursement mail is built from [label, value] rows. Values are typed by members, so they are escaped
+// for the HTML part; the text part uses them as typed.
+async function sendReimbursementEmail(opts: {
+    to: string;
+    subject: string;
+    heading: string;
+    intro: string;
+    rows: [string, string][];
+    ctaLabel: string;
+    path: string;
+}) {
+    const cta = { ctaLabel: opts.ctaLabel, ctaHref: `${siteUrl()}${opts.path}` };
+    const htmlRows = opts.rows.map(([label, value]) => `<strong>${label}:</strong> ${escapeHtml(value).replace(/\n/g, "<br>")}`);
+    const textRows = opts.rows.map(([label, value]) => `${label}: ${value}`);
+    await send({
+        to: opts.to,
+        subject: opts.subject,
+        html: brandedEmailHtml({
+            heading: opts.heading,
+            bodyHtml: `${escapeHtml(opts.intro)}<br><br>${htmlRows.join("<br>")}`,
+            ...cta,
+        }),
+        text: brandedEmailText({ heading: opts.heading, bodyText: `${opts.intro}\n\n${textRows.join("\n")}`, ...cta }),
+    });
+}
+
+// To everyone with the bank account role, when a member submits a request or answers "needs info".
+export async function sendReimbursementRequestEmail(
+    to: string,
+    request: { kind: "new" | "updated"; memberName: string; memberEmail: string; amount: string; purpose: string },
+) {
+    const isNew = request.kind === "new";
+    await sendReimbursementEmail({
+        to,
+        subject: `${isNew ? "New" : "Updated"} reimbursement request: ${request.amount}`,
+        heading: isNew ? "New reimbursement request" : "Updated reimbursement request",
+        intro: isNew
+            ? `${request.memberName} asked to be reimbursed.`
+            : `${request.memberName} updated a request you marked "Needs info".`,
+        rows: [
+            ["From", `${request.memberName} (${request.memberEmail})`],
+            ["Amount", request.amount],
+            ["Purpose", request.purpose],
+        ],
+        ctaLabel: "Review request",
+        path: "/portal/reimbursements/review",
+    });
+}
+
+const REIMBURSEMENT_STATUS_COPY: Record<ReimbursementStatus, { subject: string; intro: string; noteLabel: string }> = {
+    submitted: { subject: "Your reimbursement request is back in review", intro: "your request is waiting for review again.", noteLabel: "Note" },
+    needs_info: { subject: "Your reimbursement request needs more info", intro: "we need something from you before we can pay this request. You can edit it in the portal.", noteLabel: "What we need" },
+    paid: { subject: "Your reimbursement was paid", intro: "your reimbursement was marked as paid.", noteLabel: "Note" },
+    declined: { subject: "Your reimbursement request was declined", intro: "your request was declined.", noteLabel: "Reason" },
+};
+
+// To the member, each time the bank account role changes their request's status or note.
+export async function sendReimbursementStatusEmail(
+    to: string,
+    name: string,
+    request: { status: ReimbursementStatus; note: string; amount: string; purpose: string },
+) {
+    const copy = REIMBURSEMENT_STATUS_COPY[request.status];
+    const rows: [string, string][] = [
+        ["Amount", request.amount],
+        ["Purpose", request.purpose],
+    ];
+    if (request.note) rows.push([copy.noteLabel, request.note]);
+    await sendReimbursementEmail({
+        to,
+        subject: copy.subject,
+        heading: copy.subject,
+        intro: `Hi ${name.trim().split(/\s+/)[0] || "there"}, ${copy.intro}`,
+        rows,
+        ctaLabel: "View my requests",
+        path: "/portal/reimbursements",
     });
 }
 

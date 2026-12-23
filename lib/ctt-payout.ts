@@ -151,6 +151,21 @@ export function isUnitedStates(country: string): boolean {
     return /^(us|usa|u\.s\.|u\.s\.a\.|united states( of america)?)$/i.test(country.trim());
 }
 
+function digits(value: string): number {
+    return value.replace(/\D/g, "").length;
+}
+
+// Checks the Zelle and Venmo handles someone typed. Either may be empty.
+export function paymentHandleError(zelle: string, venmo: string): string | null {
+    const zelleIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(zelle);
+    const zelleIsPhone = /^[0-9+().\-\s]+$/.test(zelle) && digits(zelle) >= 10 && digits(zelle) <= 15;
+    if (zelle && !zelleIsEmail && !zelleIsPhone) return "For Zelle, enter the email or phone number it's linked to.";
+    if (venmo && !/^[A-Za-z0-9_.-]{2,40}$/.test(venmo)) {
+        return "For Venmo, enter your username (letters, numbers, dashes or underscores).";
+    }
+    return null;
+}
+
 export function parsePayoutInfo(formData: FormData): { values: PayoutInfoValues } | { error: string } {
     const text = (name: string, max = 120) => String(formData.get(name) || "").trim().slice(0, max);
 
@@ -171,18 +186,11 @@ export function parsePayoutInfo(formData: FormData): { values: PayoutInfoValues 
     if (isUnitedStates(country) && (!state_region || !postal_code)) {
         return { error: "US addresses need a state and ZIP code." };
     }
-    const digits = (value: string) => value.replace(/\D/g, "").length;
     if (!/^[0-9+().\-\s]+$/.test(phone) || digits(phone) < 7 || digits(phone) > 15) {
         return { error: "Please enter a valid phone number." };
     }
-    const zelleIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(zelle);
-    const zelleIsPhone = /^[0-9+().\-\s]+$/.test(zelle) && digits(zelle) >= 10 && digits(zelle) <= 15;
-    if (zelle && !zelleIsEmail && !zelleIsPhone) {
-        return { error: "For Zelle, enter the email or phone number it's linked to." };
-    }
-    if (venmo && !/^[A-Za-z0-9_.-]{2,40}$/.test(venmo)) {
-        return { error: "For Venmo, enter your username (letters, numbers, dashes or underscores)." };
-    }
+    const handleError = paymentHandleError(zelle, venmo);
+    if (handleError) return { error: handleError };
 
     return {
         values: {

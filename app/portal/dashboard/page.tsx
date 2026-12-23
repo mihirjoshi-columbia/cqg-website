@@ -11,11 +11,14 @@ import DangerZone from "./DangerZone";
 import GameCard from "./GameCard";
 import DistributionDeskCard from "./DistributionDeskCard";
 import CpCard from "./CpCard";
+import PaymentDetails from "./PaymentDetails";
 import PromotedEventCards from "./PromotedEventCards";
 import CttPayoutSection, { CttPayoutGate } from "@/components/ctt/CttPayoutSection";
 import { canUploadReceipts, loadCttPayout, payoutDeadlineLabel, payoutFormOpen } from "@/lib/ctt-payout";
+import { canRequestReimbursement } from "@/lib/reimbursements";
+import { hasBankRole } from "@/lib/bank-role";
 import { isTestAccount } from "@/lib/test-accounts";
-import type { CqgProfile } from "@/lib/supabase/types";
+import type { CqgPaymentDetails, CqgProfile } from "@/lib/supabase/types";
 
 export const metadata = { title: "Dashboard — CQG Portal" };
 
@@ -93,6 +96,18 @@ export default async function DashboardPage() {
         );
     }
 
+    const canReimburse = canRequestReimbursement(profile.tier);
+    const [bankRole, paymentResult] = await Promise.all([
+        hasBankRole(supabase, user.id),
+        supabase
+            .from("cqg_payment_details")
+            .select("*")
+            .eq("profile_id", user.id)
+            .maybeSingle()
+            .overrideTypes<CqgPaymentDetails, { merge: false }>(),
+    ]);
+    if (paymentResult.error) console.error("[dashboard] payment details lookup failed:", paymentResult.error);
+
     return (
         <div className="portal-shell">
             <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
@@ -102,12 +117,22 @@ export default async function DashboardPage() {
                         Welcome, {profile.name.split(" ")[0]}
                     </h1>
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                     {liveButton}
                     <span className={`tag ${TIER_TAG_CLASS[profile.tier]}`}>{TIER_LABEL[profile.tier]}</span>
                     <a href="/portal/events" className="btn-cqg btn-outline-navy btn-sm">
                         Events
                     </a>
+                    {canReimburse && (
+                        <Link href="/portal/reimbursements" className="btn-cqg btn-outline-navy btn-sm">
+                            Reimbursements
+                        </Link>
+                    )}
+                    {bankRole && (
+                        <Link href="/portal/reimbursements/review" className="btn-cqg btn-outline-navy btn-sm">
+                            Review reimbursements
+                        </Link>
+                    )}
                     {(profile.tier === "member" || profile.tier === "admin") && (
                         <a href="/portal/game" className="btn-cqg btn-outline-navy btn-sm">
                             Make the Market
@@ -138,6 +163,17 @@ export default async function DashboardPage() {
                         </div>
                     </div>
                 </section>
+
+                {canReimburse && !paymentResult.error && (
+                    <section id="payment-details" className="scroll-mt-28">
+                        <h2 className="eyebrow mb-3 block">Payment details</h2>
+                        <div className="event-card">
+                            <div className="event-card-body">
+                                <PaymentDetails key={paymentResult.data?.updated_at ?? "none"} details={paymentResult.data} />
+                            </div>
+                        </div>
+                    </section>
+                )}
 
                 <section>
                     <h2 className="eyebrow mb-3 block">Resume</h2>

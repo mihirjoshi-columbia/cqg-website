@@ -140,6 +140,45 @@ export interface CttReceipt {
     uploaded_at: string;
 }
 
+// Member reimbursements (migration 0030). Everyone can read their own rows; all writes, and the bank
+// account role's review page, use the service role after checking who is asking.
+export type ReimbursementStatus = "submitted" | "paid" | "declined" | "needs_info";
+
+export interface CqgBankAccountRole {
+    profile_id: string;
+    granted_at: string;
+}
+
+export interface CqgPaymentDetails {
+    profile_id: string;
+    venmo: string | null;
+    zelle: string | null;
+    address_line1: string | null;
+    address_line2: string | null;
+    city: string | null;
+    state_region: string | null;
+    postal_code: string | null;
+    country: string | null;
+    updated_at: string;
+}
+
+export interface CqgReimbursement {
+    id: string;
+    profile_id: string;
+    purpose: string;
+    amount_cents: number;
+    file_path: string;
+    file_name: string;
+    status: ReimbursementStatus;
+    status_note: string | null;
+    status_changed_at: string | null;
+    status_changed_by: string | null;
+    submitted_at: string;
+    // Set when the member answers a "needs info" request; their answer doesn't change the status.
+    member_updated_at: string | null;
+    updated_at: string;
+}
+
 // CTT Live (migration 0026). No RLS policies: only server code using the service role reads or
 // writes these, after checking who is asking.
 export type CttLiveRunKind = "test" | "competition";
@@ -429,6 +468,25 @@ export interface Database {
                 Row: CttReceipt;
                 Insert: Omit<CttReceipt, "id" | "uploaded_at">;
                 Update: Partial<CttReceipt>;
+                Relationships: [];
+            };
+            cqg_bank_account_role: {
+                Row: CqgBankAccountRole;
+                // granted in SQL only
+                Insert: Record<string, never>;
+                Update: Record<string, never>;
+                Relationships: [];
+            };
+            cqg_payment_details: {
+                Row: CqgPaymentDetails;
+                Insert: CqgPaymentDetails;
+                Update: Partial<CqgPaymentDetails>;
+                Relationships: [];
+            };
+            cqg_reimbursements: {
+                Row: CqgReimbursement;
+                Insert: Pick<CqgReimbursement, "profile_id" | "purpose" | "amount_cents" | "file_path" | "file_name">;
+                Update: Partial<Omit<CqgReimbursement, "id" | "profile_id">>;
                 Relationships: [];
             };
             ctt_live_games: {

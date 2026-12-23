@@ -34,6 +34,10 @@ export default function PrivacyPolicyPage() {
                                 details, so we can send prize money and reimbursements. Competitors who asked for
                                 travel help can upload travel and lodging receipts with their amounts.
                             </p>
+                            <p className="mt-3">
+                                Internal members, senior advisors and admins can save payment details on their profile
+                                (Venmo, Zelle or a mailing address) and send reimbursement requests with a receipt.
+                            </p>
                         </div>
 
                         <div>
@@ -45,6 +49,10 @@ export default function PrivacyPolicyPage() {
                                 authentication provider in a form even we can&apos;t read, and are never exposed to
                                 any part of the site or its admin tools.
                             </p>
+                            <p className="mt-3">
+                                Internal members&apos; payment details and reimbursement requests are shown on the site only
+                                to you and to whoever manages the CQG bank account, not to other administrators.
+                            </p>
                         </div>
 
                         <div>
@@ -54,7 +62,7 @@ export default function PrivacyPolicyPage() {
                                 deletion of your account and associated data at any time from your account
                                 settings, or by emailing us; administrators can also delete accounts on request.
                                 Deleting an account removes your profile, resume, application history, and any payout
-                                details and receipts.
+                                or payment details, reimbursement requests and receipts.
                             </p>
                         </div>
 
