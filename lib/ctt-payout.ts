@@ -49,6 +49,10 @@ const LATE_PAYOUT_APPLICATION_IDS: readonly string[] = [
 // extension doesn't apply to them.
 const LATE_TRAVEL_EXCLUDED_APPLICATION_IDS: readonly string[] = ["ba704e4c-4dfa-4ce1-af15-b9cdb46fe7d6"];
 
+// Applications that uploaded travel receipts before the original deadline but still owe us one, so the
+// late travel extension applies to them too.
+const LATE_TRAVEL_REOPENED_APPLICATION_IDS: readonly string[] = ["f23a47a8-2739-4689-b071-539e38313f6a"];
+
 type PayoutEligibility = { application: Pick<CttApplication, "id"> };
 
 export function payoutFormOpen({ application }: PayoutEligibility): boolean {
@@ -74,7 +78,8 @@ function hasLateTravelExtension({ application, info, receipts }: TravelEligibili
         application.travel_needed === true &&
         !LATE_TRAVEL_EXCLUDED_APPLICATION_IDS.includes(application.id) &&
         info !== null &&
-        receipts.every((r) => new Date(r.uploaded_at).getTime() > PAYOUT_DEADLINE_MS)
+        (LATE_TRAVEL_REOPENED_APPLICATION_IDS.includes(application.id) ||
+            receipts.every((r) => new Date(r.uploaded_at).getTime() > PAYOUT_DEADLINE_MS))
     );
 }
 
