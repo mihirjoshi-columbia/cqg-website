@@ -8,7 +8,6 @@ import {
     type PayoutActionState,
 } from "@/lib/ctt-payout-actions";
 import {
-    PAYOUT_DEADLINE_LABEL,
     RECEIPT_CATEGORIES,
     RECEIPT_LIMIT,
     RECEIPT_MAX_BYTES,
@@ -46,10 +45,12 @@ export default function ReceiptUpload({
     receipts,
     accent,
     travelOpen,
+    travelDeadline,
 }: {
     receipts: CttReceipt[];
     accent: "pink" | "sky";
     travelOpen: boolean;
+    travelDeadline: string;
 }) {
     const [state, formAction, pending] = useActionState(uploadReceiptAction, initialState);
     const [preparing, setPreparing] = useState(false);
@@ -109,12 +110,12 @@ export default function ReceiptUpload({
             </p>
             {travelOpen ? (
                 <div className="form-banner form-banner-success" role="note">
-                    <strong>Deadline: {PAYOUT_DEADLINE_LABEL}.</strong> Travel receipts must be uploaded by then in
+                    <strong>Deadline: {travelDeadline}.</strong> Travel receipts must be uploaded by then in
                     order to be paid out.
                 </div>
             ) : (
                 <div className="form-banner form-banner-error" role="note">
-                    Travel receipts closed on {PAYOUT_DEADLINE_LABEL}. You can still upload lodging receipts.
+                    Travel receipts closed on {travelDeadline}. You can still upload lodging receipts.
                 </div>
             )}
 

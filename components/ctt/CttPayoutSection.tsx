@@ -1,7 +1,14 @@
 import PayoutDetails from "./PayoutDetails";
 import PayoutInfoForm from "./PayoutInfoForm";
 import ReceiptUpload from "./ReceiptUpload";
-import { PAYOUT_DEADLINE_LABEL, canUploadReceipts, payoutOpen, type CttPayout } from "@/lib/ctt-payout";
+import {
+    PAYOUT_DEADLINE_LABEL,
+    canUploadReceipts,
+    payoutOpen,
+    travelDeadlineLabel,
+    travelUploadOpen,
+    type CttPayout,
+} from "@/lib/ctt-payout";
 
 // Shown instead of the dashboard until an accepted competitor has given us their details. Only
 // before the deadline: afterwards the form is closed and the dashboards open without it.
@@ -64,7 +71,12 @@ export default function CttPayoutSection({ payout, accent }: { payout: CttPayout
                     <h2 className="eyebrow mb-3 block">Travel &amp; lodging receipts</h2>
                     <div className="event-card">
                         <div className="event-card-body">
-                            <ReceiptUpload receipts={payout.receipts} accent={accent} travelOpen={open} />
+                            <ReceiptUpload
+                                receipts={payout.receipts}
+                                accent={accent}
+                                travelOpen={travelUploadOpen(payout)}
+                                travelDeadline={travelDeadlineLabel(payout)}
+                            />
                         </div>
                     </div>
                 </section>

@@ -19,12 +19,41 @@ export const RECEIPT_CATEGORIES: { value: CttReceiptCategory; label: string }[] 
 
 // Payout details, and travel receipts, must be in by this moment to be paid out: Saturday, December 12,
 // 2026 at 11:59 PM Eastern (EST, UTC-5). Lodging receipts have no deadline. Always check on the
-// server: the dashboards and the actions both call payoutOpen() when they run.
+// server: the dashboards and the actions both call payoutOpen() or travelUploadOpen() when they run.
 export const PAYOUT_DEADLINE_MS = new Date("2026-12-12T23:59:59-05:00").getTime();
 export const PAYOUT_DEADLINE_LABEL = "Saturday, December 12 at 11:59 PM ET";
 
 export function payoutOpen(): boolean {
     return Date.now() <= PAYOUT_DEADLINE_MS;
+}
+
+// Travel receipts reopen until Tuesday, January 5, 2027 at 11:59 PM Eastern, only for competitors who
+// asked for travel help and gave payout details but uploaded nothing before the original deadline.
+export const LATE_TRAVEL_DEADLINE_MS = new Date("2027-01-05T23:59:59-05:00").getTime();
+export const LATE_TRAVEL_DEADLINE_LABEL = "Tuesday, January 5 at 11:59 PM ET";
+
+type TravelEligibility = {
+    application: Pick<CttApplication, "status" | "travel_needed">;
+    info: object | null;
+    receipts: Pick<CttReceipt, "uploaded_at">[];
+};
+
+function hasLateTravelExtension({ application, info, receipts }: TravelEligibility): boolean {
+    return (
+        isAcceptedCompetitor(application.status) &&
+        application.travel_needed === true &&
+        info !== null &&
+        receipts.every((r) => new Date(r.uploaded_at).getTime() > PAYOUT_DEADLINE_MS)
+    );
+}
+
+export function travelUploadOpen(payout: TravelEligibility): boolean {
+    return payoutOpen() || (Date.now() <= LATE_TRAVEL_DEADLINE_MS && hasLateTravelExtension(payout));
+}
+
+// The travel deadline that applies to this competitor, for display.
+export function travelDeadlineLabel(payout: TravelEligibility): string {
+    return !payoutOpen() && hasLateTravelExtension(payout) ? LATE_TRAVEL_DEADLINE_LABEL : PAYOUT_DEADLINE_LABEL;
 }
 
 export function isAcceptedCompetitor(status: CttApplication["status"]): boolean {

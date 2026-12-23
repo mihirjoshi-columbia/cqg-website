@@ -19,6 +19,8 @@ import {
     parsePayoutInfo,
     payoutOpen,
     sniffReceiptType,
+    travelDeadlineLabel,
+    travelUploadOpen,
 } from "@/lib/ctt-payout";
 
 export interface PayoutActionState {
@@ -74,8 +76,8 @@ export async function uploadReceiptAction(_prev: PayoutActionState, formData: Fo
 
     const category = RECEIPT_CATEGORIES.find((c) => c.value === formData.get("category"))?.value;
     if (!category) return { error: "Choose travel or lodging." };
-    if (category === "travel" && !payoutOpen()) {
-        return { error: `Travel receipts closed on ${PAYOUT_DEADLINE_LABEL}. You can still upload lodging receipts.` };
+    if (category === "travel" && !travelUploadOpen(payout)) {
+        return { error: `Travel receipts closed on ${travelDeadlineLabel(payout)}. You can still upload lodging receipts.` };
     }
 
     const amountCents = parseAmountCents(String(formData.get("amount") || ""));
@@ -118,8 +120,8 @@ export async function uploadReceiptAction(_prev: PayoutActionState, formData: Fo
 export async function deleteReceiptAction(receiptId: string): Promise<PayoutActionState> {
     const payout = await currentPayout();
     const receipt = payout?.receipts.find((r) => r.id === receiptId);
-    if (!receipt) return { error: "We couldn't find that receipt." };
-    if (receipt.category === "travel" && !payoutOpen()) {
+    if (!payout || !receipt) return { error: "We couldn't find that receipt." };
+    if (receipt.category === "travel" && !travelUploadOpen(payout)) {
         return { error: "Travel receipts can't be removed after the deadline. Email us if something is wrong." };
     }
 
